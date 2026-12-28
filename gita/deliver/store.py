@@ -161,8 +161,11 @@ class LessonStore:
         data = self._objects.read(max(keys))
         return LessonRecord.model_validate_json(data) if data else None
 
-    def reconciled_state(self) -> LearnerState:
+    def reconciled_state(self, save: bool = True) -> LearnerState:
         """The state, repaired from the lesson records if it has fallen behind them.
+
+        With ``save=False`` the repaired position is returned but nothing is written,
+        so a dry run previews exactly the lesson a real run would send.
 
         If a run saved its lesson record but failed to save the state, the state still
         points at the lesson already sent. The newest record corrects it, so that lesson
@@ -178,7 +181,8 @@ class LessonStore:
                 "state was behind the lesson records; repaired to lesson %d",
                 repaired.next_lesson_no,
             )
-            self.write_state(repaired)
+            if save:
+                self.write_state(repaired)
             return repaired
         return state
 

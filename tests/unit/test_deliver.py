@@ -1,6 +1,7 @@
 """Delivery: storage, mail, and the once-a-day run. All text is invented."""
 
 import smtplib
+import time
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -208,6 +209,12 @@ class TestLessonStore:
         assert store.reconciled_state() == LearnerState(next_lesson_no=5, last_sent_date=DAY)
         assert store.read_state().next_lesson_no == 5
 
+    def test_reconciling_without_saving_leaves_the_file_alone(self, store: LessonStore) -> None:
+        store.record_lesson(lesson(4))
+        store.write_state(LearnerState(next_lesson_no=4))
+        assert store.reconciled_state(save=False).next_lesson_no == 5
+        assert store.read_state().next_lesson_no == 4
+
     def test_state_ahead_of_the_records_is_left_alone(self, store: LessonStore) -> None:
         # Skipped stretches leave no record, so the state may rightly be further on.
         store.record_lesson(lesson(4))
@@ -286,6 +293,43 @@ class TestDeliverOnce:
         # A later run on the same day tries the same lesson again.
         result = run(store, FakeMailer(), Composer())
         assert (result.outcome, result.lesson_no) == ("sent", 1)
+
+    def test_a_failure_while_saving_says_the_lesson_was_sent(self, tmp_path: Path) -> None:
+        class StateWriteFails(LocalObjectStore):
+            def write(self, key: str, data: bytes) -> None:
+                raise OSError("bucket unavailable")
+
+        store = LessonStore(StateWriteFails(tmp_path))
+        mailer = FakeMailer()
+        with pytest.raises(DeliveryError, match="lesson 1 was sent but not recorded"):
+            run(store, mailer, Composer())
+        lesson_mail, notice = mailer.sent
+        assert lesson_mail["subject"] == "Lesson 1"
+        assert notice["subject"] == "Gita lesson sent on 2026-12-29 but not recorded"
+        assert "WAS sent" in notice["text"]
+        assert "not sent" not in notice["subject"]
+        # The record was saved before the state write failed, so tomorrow repairs itself.
+        assert store.lesson_for(DAY) is not None
+
+    def test_a_failure_recording_the_lesson_is_reported_as_sent_too(self, tmp_path: Path) -> None:
+        class CreateFails(LocalObjectStore):
+            def create(self, key: str, data: bytes) -> None:
+                raise OSError("bucket unavailable")
+
+        mailer = FakeMailer()
+        with pytest.raises(DeliveryError, match="was sent but not recorded"):
+            run(LessonStore(CreateFails(tmp_path)), mailer, Composer())
+        assert "WAS sent" in mailer.sent[1]["text"]
+
+    def test_a_dry_run_previews_the_lesson_a_real_run_would_send(self, store: LessonStore) -> None:
+        # Yesterday's record was saved but its state write was lost.
+        store.record_lesson(lesson(1, DAY))
+        result = run(store, FakeMailer(), Composer(), today=NEXT_DAY, dry_run=True)
+        assert result.lesson_no == 2
+        # The preview repaired nothing on disk; the real run does that.
+        assert store.read_state().next_lesson_no == 1
+        real = run(store, FakeMailer(), Composer(), today=NEXT_DAY)
+        assert real.lesson_no == 2
 
     def test_a_failed_notice_does_not_hide_the_failure(self, store: LessonStore) -> None:
         mailer = FakeMailer(fail_on=(1, 2))
@@ -367,56 +411,106 @@ class TestMail:
         with pytest.raises(ValueError):
             SmtpMailer(sender="a@b.c", recipient="d@e.f", password="")
 
-    def test_logs_in_and_sends_over_ssl(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        seen: dict[str, Any] = {}
+    @pytest.fixture
+    def sleeps(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+        recorded: list[float] = []
+        monkeypatch.setattr(time, "sleep", recorded.append)
+        return recorded
+
+    def fake_smtp(
+        self, monkeypatch: pytest.MonkeyPatch, *, connect: list[Any], send: Any = None
+    ) -> dict[str, Any]:
+        """Install a fake SMTP_SSL. ``connect`` lists what each connection attempt does:
+        an exception to raise on connecting, "bad-login" to refuse the login, or None."""
+        seen: dict[str, Any] = {"connections": 0, "sent": 0, "quit": 0, "closed": 0}
 
         class FakeSmtp:
             def __init__(self, host: str, port: int, timeout: float, context: Any) -> None:
+                seen["connections"] += 1
                 seen.update(host=host, port=port, timeout=timeout)
-
-            def __enter__(self) -> "FakeSmtp":
-                return self
-
-            def __exit__(self, *args: object) -> None:
-                return None
+                self.plan = connect.pop(0) if connect else None
+                if isinstance(self.plan, Exception):
+                    raise self.plan
 
             def login(self, user: str, password: str) -> None:
+                if self.plan == "bad-login":
+                    raise smtplib.SMTPAuthenticationError(535, b"refused secret-password")
+                if self.plan == "login-drops":
+                    raise smtplib.SMTPServerDisconnected("dropped")
                 seen.update(user=user, password=password)
 
             def send_message(self, message: Any) -> None:
+                seen["sent"] += 1
+                if isinstance(send, Exception):
+                    raise send
                 seen.update(subject=message["Subject"], to=message["To"])
 
+            def quit(self) -> None:
+                seen["quit"] += 1
+
+            def close(self) -> None:
+                seen["closed"] += 1
+
         monkeypatch.setattr(smtplib, "SMTP_SSL", FakeSmtp)
-        mailer = SmtpMailer(sender="me@example.com", recipient="you@example.com", password="pw")
-        message_id = mailer.send(subject="Gita lesson 3", text="body", html="<p>body</p>")
-        assert message_id.startswith("<") and message_id.endswith("@example.com>")
-        assert seen == {
-            "host": "smtp.gmail.com",
-            "port": 465,
-            "timeout": mail_module.TIMEOUT_S,
-            "user": "me@example.com",
-            "password": "pw",
-            "subject": "Gita lesson 3",
-            "to": "you@example.com",
-        }
+        return seen
 
-    def test_a_server_error_becomes_a_mail_error_without_details(
-        self, monkeypatch: pytest.MonkeyPatch
+    def mailer(self) -> SmtpMailer:
+        return SmtpMailer(
+            sender="me@example.com", recipient="you@example.com", password="secret-password"
+        )
+
+    def test_logs_in_and_sends_over_ssl(
+        self, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
     ) -> None:
-        def refuse(*args: Any, **kwargs: Any) -> Any:
-            raise smtplib.SMTPAuthenticationError(535, b"bad credentials for secret-password")
+        seen = self.fake_smtp(monkeypatch, connect=[None])
+        message_id = self.mailer().send(subject="Gita lesson 3", text="body", html="<p>body</p>")
+        assert message_id.startswith("<") and message_id.endswith("@example.com>")
+        assert (seen["host"], seen["port"], seen["timeout"]) == (
+            "smtp.gmail.com",
+            465,
+            mail_module.TIMEOUT_S,
+        )
+        assert (seen["user"], seen["subject"], seen["to"]) == (
+            "me@example.com",
+            "Gita lesson 3",
+            "you@example.com",
+        )
+        assert (seen["connections"], seen["sent"], seen["quit"], sleeps) == (1, 1, 1, [])
 
-        monkeypatch.setattr(smtplib, "SMTP_SSL", refuse)
-        mailer = SmtpMailer(sender="a@b.c", recipient="d@e.f", password="secret-password")
+    def test_a_brief_connection_failure_is_retried_with_backoff(
+        self, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+    ) -> None:
+        seen = self.fake_smtp(monkeypatch, connect=[TimeoutError("timed out"), "login-drops", None])
+        self.mailer().send(subject="s", text="t")
+        assert (seen["connections"], seen["sent"]) == (3, 1)
+        assert sleeps == [5, 10]
+        assert seen["closed"] == 1
+
+    def test_gives_up_connecting_after_the_last_attempt(
+        self, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+    ) -> None:
+        seen = self.fake_smtp(monkeypatch, connect=[TimeoutError()] * 5)
+        with pytest.raises(MailError, match="mail was not sent .TimeoutError."):
+            self.mailer().send(subject="s", text="t")
+        assert (seen["connections"], seen["sent"]) == (mail_module.CONNECT_ATTEMPTS, 0)
+
+    def test_a_refused_password_is_not_retried_and_leaks_nothing(
+        self, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+    ) -> None:
+        seen = self.fake_smtp(monkeypatch, connect=["bad-login", None])
         with pytest.raises(MailError) as raised:
-            mailer.send(subject="s", text="t")
+            self.mailer().send(subject="s", text="t")
         assert "secret-password" not in str(raised.value)
         assert raised.value.__cause__ is None
+        assert (seen["connections"], seen["sent"], sleeps) == (1, 0, [])
 
-    def test_a_network_error_becomes_a_mail_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        def unreachable(*args: Any, **kwargs: Any) -> Any:
-            raise TimeoutError("timed out")
-
-        monkeypatch.setattr(smtplib, "SMTP_SSL", unreachable)
-        with pytest.raises(MailError, match="TimeoutError"):
-            SmtpMailer(sender="a@b.c", recipient="d@e.f", password="pw").send(subject="s", text="t")
+    def test_a_failure_while_handing_over_the_message_is_never_retried(
+        self, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+    ) -> None:
+        # The server may or may not have accepted it; a second try could send it twice.
+        seen = self.fake_smtp(
+            monkeypatch, connect=[None, None], send=smtplib.SMTPServerDisconnected("dropped")
+        )
+        with pytest.raises(MailError, match="mail may not have been sent"):
+            self.mailer().send(subject="s", text="t")
+        assert (seen["connections"], seen["sent"], seen["quit"], sleeps) == (1, 1, 1, [])

@@ -464,3 +464,26 @@ def test_deliver_from_a_bucket_fetches_data_first(
     assert opened == ["private-bucket"]
     assert "0 data files fetched from the bucket" in out
     assert "sent, lesson 1" in out
+
+
+def test_deliver_reports_a_failure_while_preparing_the_run(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    # The talk sequence goes missing, as a bad image or a bucket outage would cause.
+    (pack / "talk_sequence.json").unlink()
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 1
+    assert "FAILED for 2026-12-29: could not prepare the run" in capsys.readouterr().out
+    (notice,) = SentMail.messages
+    assert notice["subject"] == "Gita lesson not sent on 2026-12-29"
+    assert "could not prepare the run" in notice["text"]
+
+
+def test_a_dry_run_that_cannot_prepare_sends_no_notice(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    (pack / "talk_sequence.json").unlink()
+    assert deliver(workspace, pack, store, "--dry-run", "--date", "2026-12-29") == 1
+    assert SentMail.messages == []

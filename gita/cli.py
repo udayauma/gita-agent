@@ -16,7 +16,7 @@ from gita.compose.lesson import Prompts, compose_lesson
 from gita.compose.render import render_html, render_text, subject
 from gita.compose.talk import TalkPrompts, compose_talk_lesson
 from gita.deliver.mail import Mailer, SmtpMailer
-from gita.deliver.run import DeliveryError, Rendered, deliver_once
+from gita.deliver.run import DeliveryError, Rendered, deliver_once, notify_failure
 from gita.deliver.store import LessonStore, LocalObjectStore, ObjectStore, gcs_store, sync_down
 from gita.ingest.pipeline import Manifest, ingest_video, read_manifest, read_segments, segments_path
 from gita.ingest.transcribe import VertexTranscriber, vertex_client
@@ -405,13 +405,8 @@ def _deliver(
         print("deliver: not configured: " + "; ".join(missing))
         return 2
 
-    objects: ObjectStore = (
-        LocalObjectStore(args.store_dir) if args.store_dir else open_bucket(bucket)
-    )
-    if not args.store_dir:
-        fetched = sync_down(objects, args.data_dir)
-        print(f"deliver: {fetched} data files fetched from the bucket")
-    setup = TalkSetup(args.pack_dir, args.data_dir, manifest, project)
+    # The mailer comes first, so that a failure while fetching or loading data can
+    # still be reported to the operator (M-3).
     mailer: Mailer = (
         NoMailer()
         if args.dry_run
@@ -422,6 +417,21 @@ def _deliver(
         )
     )
     today = _today(env.get("GITA_TIMEZONE", "America/New_York"), args.date)
+    try:
+        objects: ObjectStore
+        if args.store_dir:
+            objects = LocalObjectStore(args.store_dir)
+        else:
+            objects = open_bucket(bucket)
+            fetched = sync_down(objects, args.data_dir)
+            print(f"deliver: {fetched} data files fetched from the bucket")
+        setup = TalkSetup(args.pack_dir, args.data_dir, manifest, project)
+    except Exception as error:
+        problem = f"could not prepare the run ({type(error).__name__}: {error})"
+        if not args.dry_run:
+            notify_failure(mailer, today, problem)
+        print(f"deliver: FAILED for {today}: {problem}")
+        return 1
     printed: list[str] = []
 
     def render(record: LessonRecord) -> Rendered:
