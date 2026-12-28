@@ -6,7 +6,7 @@
 | **Owner** | Udaya Pillalamarri |
 | **Version** | MVP 2026-12 (private, one learner) |
 | **Date** | 2026-12-27 |
-| **Relation to the other specs** | This document sets the **scope and architecture** of what is built now. Where it conflicts with `product_spec.md`, `content_spec.md`, `technical_spec.md` or `task_plan.md` (all 2026-09), this document wins. Those remain the reference design for the hosted, multi-learner version and are cited here section by section for everything that is kept. |
+| **Relation to the other specs** | This document sets the **scope and architecture** of what is built now. Where it conflicts with `product_spec.md`, `content_spec.md`, `technical_spec.md` or `task_plan.md` (all 2026-09), this document wins. Those remain the reference design for the hosted, multi-learner version and are cited here section by section for everything that is kept. The September documents are frozen: work proceeds from this spec, and they are not edited while the MVP is being built. |
 
 ---
 
@@ -68,7 +68,7 @@ touch.
 |---|---|---|
 | Pinecone index for segments | Segment files searched in memory | The three Gita series produce at most a few thousand segments. A lookup by verse reference plus an in-memory similarity check is enough. |
 | Firestore for learners, lessons, deliveries | One state file and one lesson record per day, as objects in a private bucket | One learner. |
-| Three Cloud Run Jobs (ingest, deliver, digest) | One Cloud Run Job (`deliver`) on one daily schedule; ingestion run by hand from the operator's machine | The series is complete; ingestion is a one-time act. |
+| Three Cloud Run Jobs (ingest, deliver, digest) | One Cloud Run Job (`deliver`) on one daily schedule; ingestion run once from the operator's machine, by the agent on the owner's go-ahead, with the owner spot-checking the result | The series is complete; ingestion is a one-time act. |
 | `links` web service: signed tokens, reactions, unsubscribe pages | None. Feedback is a reply to the email; stopping is disabling the schedule | Tokens and pages exist to protect other learners' data. There are none. |
 | Gmail API with an OAuth app in production status | Gmail SMTP with an app password (see §10 Q2) | No consent screen, no refresh-token expiry. |
 | Weekly ops digest, weekly video poll, Monitoring policies | A failure email from the job, and the existing budget alert | Enough for one operator who is also the learner. |
@@ -189,18 +189,90 @@ A small software factory: the owner holds this spec and the acceptance
 checks; agents build, review and fix in a loop; nothing merges without
 green checks and the owner's click.
 
-1. **Spec and interfaces** (single-threaded). This document agreed; the
-   segment, sequence, state and lesson record shapes fixed as typed
-   models with tests; CI in place; review rules in `.greptile/` rewritten
-   against this spec.
-2. **Modules** (parallel, one branch and PR each). `canon`; `ingest`;
+### 9.1 The loop
+
+```mermaid
+flowchart TD
+    spec["Spec and acceptance checks<br/>(owner)"] --> queue["Task queue<br/>small tasks, each citing M-n"]
+    queue --> build["Builder agent<br/>one task, one branch, tests first"]
+    build --> pr["Pull request"]
+    pr --> ci{"CI<br/>lint, types, unit tests,<br/>fidelity checks"}
+    ci -- "red" --> build
+    ci -- "green" --> review{"Review<br/>Greptile, then agent triage"}
+    review -- "real findings" --> build
+    review -- "clean" --> owner{"Owner<br/>reads, decides"}
+    owner -- "changes wanted" --> build
+    owner -- "merge" --> main["main"]
+    main --> run["Real run<br/>owner reads the lesson"]
+    run -- "what we learned" --> spec
+    run --> log["learnings.md"]
+```
+
+Read it as three nested loops. The inner loop (builder, CI) runs without
+anyone watching until the checks are green. The middle loop (review)
+sends real findings back to the builder. The outer loop is the owner's:
+merge, read what the system actually produced, and change the spec when
+reality disagrees with it.
+
+### 9.2 Who does what
+
+| Role | Who | Owns |
+|---|---|---|
+| Owner | Udaya | This spec, the merge click, judging real lessons, every decision in §10 |
+| Orchestrator | The lead agent session | Splitting work into tasks, briefing builders, triaging review findings, integration and end-to-end runs, the learnings log |
+| Builders | Parallel agent sessions, one per module, each in its own worktree and branch | Tests first, then code, for one task |
+| Reviewer | Greptile, on every pull request | Findings against the rules in `.greptile/` |
+| Gate | GitHub Actions | Lint, types, unit tests, and the fidelity checks |
+
+### 9.3 How Greptile is used
+
+- Greptile reviews each pull request when it is opened, using the rules
+  and context files in `.greptile/` on the base branch. Those rules are
+  rewritten against this spec before the first code PR; rules describing
+  the September architecture would flag correct code.
+- The orchestrator reads the review, checks each finding against the code
+  and this spec, and sorts it: real (fix it), wrong (say why in the PR),
+  or a spec gap (raise it with the owner). Real findings go back to the
+  builder.
+- After fixes, a re-review is requested with an `@greptileai` comment.
+  Greptile edits its original summary in place rather than posting a new
+  one, so the triage watches that comment's update time.
+- The owner merges when CI is green and the findings are fixed or
+  answered. Greptile never approves or merges on its own.
+- Reviews cost credits. Pull requests are sized to one module or one
+  task: small enough to review well, not so small that credits go on
+  trivia. Docs-only changes can skip review at the owner's discretion.
+- If Greptile is unavailable, the orchestrator runs an agent code review
+  instead and says so in the PR, so the loop never waits on one service.
+
+### 9.4 Rules of the factory
+
+1. **Spec and interfaces first, single-threaded.** This document agreed;
+   the segment, sequence, state and lesson record shapes fixed as typed
+   models with tests; CI in place; `.greptile/` rewritten.
+2. **Modules in parallel, one branch and PR each.** `canon`; `ingest`;
    `retrieval`; `compose` with validation and rendering; `deliver` with
    mail and state.
-3. **Gates on every PR.** Lint, types, unit tests; an automated review;
-   the fidelity checks M-5, M-7, M-8 and M-13 as tests no builder may
-   weaken.
+3. **Builders cannot weaken the acceptance checks.** The tests for M-5,
+   M-7, M-8 and M-13 change only by the owner's decision.
 4. **Real runs before trust.** One real video ingested and hand-checked
    before the other sixteen; one real email before the schedule is on.
+5. **Housekeeping travels with the work.** Each merged PR updates the
+   README status and the GitHub repository description when what the
+   project is or does has changed, and adds to `learnings.md` when
+   something was learned.
+
+### 9.5 Branches
+
+| Branch | Purpose | Fate |
+|---|---|---|
+| `main` | Trunk | Keep |
+| `mvp/2026-12-spec` | This spec and the day-four learnings | Delete after its PR merges |
+| `phase-1/skeleton` | One September learnings commit, already contained in `mvp/2026-12-spec` | Delete after the spec PR merges |
+| `chore/add-license` | Apache-2.0 licence on the old v0 tree | Deleted 2026-12-27; open-sourcing deferred |
+| `v0-legacy` (tag) | The v0 code | Keep |
+
+### 9.6 The week
 
 | Day | Outcome |
 |---|---|
@@ -222,6 +294,7 @@ green checks and the owner's click.
 | Q4 | Sequence: one verse per lesson, or the reviewed idea-grouping of content §3? | Model-drafted grouping; Udaya reads chapters 1–2 before day one; unreviewed chapters fall back to one verse per lesson | Day 4 |
 | Q5 | How many verses are hand-checked to tune retrieval? | Ten rather than twenty | Day 3 |
 | Q6 | Remove the empty Pinecone index and the two stale secrets? | Yes, after the MVP runs | No |
+| Q7 | Language: Python throughout (technical D21), or Rust or Go for some or all of it? | Python for the MVP; a self-contained piece ported to Rust afterwards as a learning project | Day 1 |
 
 ## 11. How this spec changes
 
