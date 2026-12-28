@@ -44,6 +44,12 @@ class TranscriptionSettings(Record):
     overlap_s: int = Field(default=10, ge=0)
 
 
+class RetrievalSettings(Record):
+    embedding_model_id: str = Field(min_length=1)
+    # Centred cosine similarity a passage must reach to be offered without a citation.
+    similarity_threshold: float = Field(ge=-1.0, le=1.0)
+
+
 class Manifest(Record):
     pack_id: str
     teacher: str
@@ -51,6 +57,7 @@ class Manifest(Record):
     language: str
     sources: tuple[dict[str, str], ...]
     transcription: TranscriptionSettings
+    retrieval: RetrievalSettings
     videos: tuple[Video, ...]
 
     def video(self, video_id: str) -> Video:

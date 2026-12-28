@@ -23,6 +23,10 @@
     "window_s": 120,
     "overlap_s": 10
   },
+  "retrieval": {
+    "embedding_model_id": "gemini-embedding-2",
+    "similarity_threshold": 0.27
+  },
   "videos": [
     {
       "source_id": "gita",
