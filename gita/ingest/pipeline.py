@@ -15,7 +15,7 @@ from pathlib import Path
 from pydantic import Field
 
 from gita.files import write_atomically
-from gita.ingest.parse import WindowParseError, parse_window, stitch
+from gita.ingest.parse import WindowParseError, grade_against_video, parse_window
 from gita.ingest.transcribe import Transcriber, WindowResult
 from gita.ingest.windows import Window, plan_windows
 from gita.models import Record, Segment
@@ -35,8 +35,8 @@ class Video(Record):
 class TranscriptionSettings(Record):
     model_id: str = Field(min_length=1)
     prompt_version: str = Field(min_length=1)
-    window_s: int = Field(default=600, gt=0)
-    overlap_s: int = Field(default=30, ge=0)
+    window_s: int = Field(default=120, gt=0)
+    overlap_s: int = Field(default=10, ge=0)
 
 
 class Manifest(Record):
@@ -94,7 +94,7 @@ def segments_path(data_dir: Path, video_id: str) -> Path:
 
 def _parse(
     stored: StoredWindow, video: Video, window: Window, transcript_version: str
-) -> list[Segment]:
+) -> Segment | None:
     if (stored.clip_start_s, stored.clip_end_s) != (window.clip_start_s, window.clip_end_s):
         raise IngestError(
             f"{video.video_id} {window.name}: stored output is for the clip "
@@ -123,7 +123,7 @@ def _transcribe_window(
 ) -> list[WindowResult]:
     """Transcribe one window, asking again if the output is unusable or incomplete.
 
-    Only output that parses and covers its clip is saved, because a saved window is
+    Only output that parses and holds enough speech for its clip is saved, because a saved window is
     never asked for again. Every attempt is returned so its tokens are counted.
     """
     attempts: list[WindowResult] = []
@@ -189,22 +189,26 @@ def ingest_video(
             )
         )
 
-    per_window: list[tuple[Window, list[Segment]]] = []
+    stored_windows = 0
+    passages: list[Segment] = []
     for window in windows:
         path = raw_path(data_dir, video.video_id, window)
         if not path.exists():
             continue
+        stored_windows += 1
         stored = StoredWindow.model_validate_json(path.read_text(encoding="utf-8"))
-        per_window.append((window, _parse(stored, video, window, transcript_version)))
-    segments = stitch(per_window)
-    if per_window:
+        passage = _parse(stored, video, window, transcript_version)
+        if passage is not None:
+            passages.append(passage)
+    segments = grade_against_video(passages)
+    if stored_windows:
         write_segments(segments, segments_path(data_dir, video.video_id))
     return IngestReport(
         video_id=video.video_id,
         windows_total=len(windows),
         windows_transcribed=len(pending),
         windows_skipped=len(windows) - len(missing),
-        windows_missing=len(windows) - len(per_window),
+        windows_missing=len(windows) - stored_windows,
         segments=len(segments),
         input_tokens=sum(r.input_tokens for attempts in results for r in attempts),
         output_tokens=sum(r.output_tokens for attempts in results for r in attempts),

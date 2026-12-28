@@ -587,6 +587,48 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-28 · The owner's ear found what every check missed
+
+### Plausible output, invented timestamps, missing speech
+
+- **Observation.** The owner, who understands Telugu, played one passage
+  and said the English did not match what the teacher was saying. The
+  English did match the stored Telugu. The timestamp was the lie: that
+  passage is spoken about two minutes earlier. Re-transcribing the same
+  stretch in one-minute clips showed the drift growing to three minutes
+  across a ten-minute window, and showed that about a third of the
+  window's speech was missing. The model had transcribed the first part
+  faithfully, thinned out the rest, and spread evenly spaced timestamps
+  over the whole clip so that it looked complete. It reported high
+  confidence. The coverage check passed, because it trusted the
+  timestamps.
+- **Lesson.** A check built on the model's own output inherits the
+  model's errors. Coverage measured from model-supplied timestamps
+  measured nothing. The checks that work come from outside: the window's
+  boundaries taken from the plan, and the amount of speech per second
+  compared with what real speech looks like.
+- **Lesson.** Do not ask a model for a fact you can supply yourself.
+  The timestamps were never needed from the model: with one passage per
+  two-minute window, the start time is simply where the clip starts.
+  The redesign removed the failure by removing the question.
+- **Lesson.** Shorter units, more calls. The same model that dropped a
+  third of a ten-minute clip captured two-minute clips faithfully: 21%
+  more text over the hour, every minute found in the right window.
+  The cost rose by about a third per hour of video.
+- **Lesson.** The reviewer bot found six real defects in this module and
+  none of them was this one. Automated review reads code against a
+  spec; only someone who knows the language and listens to the source
+  can say the output is wrong. The human milestone is not ceremony. It
+  caught the one defect that would have made every lesson's citation
+  untrustworthy, a day before sixteen more videos were paid for.
+- **Lesson.** The owner's instinct was to note it and move on. The
+  agent's job was to say plainly that it was bigger than it looked and
+  cheap to fix now. Raising the stakes honestly is part of the role.
+- **Evidence.** `gita/ingest/windows.py`, `gita/ingest/parse.py`,
+  `packs/chaganti-gita-telugu/prompts/transcribe_v2.txt`.
+
+---
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
@@ -623,6 +665,11 @@ grand). Themes, each mapping to entries above:
     it.** Three months away, 3,600 lines of spec, no code; sizing the
     mechanism to the users who exist; files over services; what a
     software factory needs besides a spec and a reviewer.
+
+11. **The human in the loop is the measuring instrument.** Six review
+    findings from the bot, and the defect that mattered found by the
+    owner listening to one clip; checks that trust the model's own
+    output; removing a question the model cannot answer.
 
 Open questions for the article: how much of the nuance is specific to a
 solo project with a single owner; what changed once Greptile and the triage

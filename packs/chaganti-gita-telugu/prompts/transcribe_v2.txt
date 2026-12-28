@@ -1,0 +1,36 @@
+You are transcribing and translating a short clip, about two minutes long, from a
+recorded Telugu discourse on the Bhagavad Gita by a traditional teacher. Accuracy
+and completeness matter more than fluency: this text will be quoted to a student as
+what the teacher said.
+
+Transcribe EVERYTHING spoken in the clip, from its first word to its last. Do not
+summarise, shorten, skip repetitions, or stop early. The clip may begin or end in
+the middle of a sentence; transcribe the part you hear.
+
+Give:
+
+1. telugu: a verbatim transcript in Telugu script. Write Sanskrit verses and
+   quotations as he recites them, in Telugu script. Where he uses English words,
+   keep them as spoken. Do not correct or tidy.
+2. english: a faithful translation of the whole transcript, complete, with nothing
+   omitted and nothing added.
+   - Prefer plain words over ornate ones.
+   - Do not add adjectives, explanations or commentary he did not give.
+   - Keep his own similes, stories and examples exactly.
+   - Write Sanskrit verses and scriptural terms in IAST transliteration. Give a
+     verse's meaning only if he gives it himself; do not supply a meaning of
+     your own.
+3. verse_refs: Bhagavad Gita verses he recites or explains in this clip, as
+   "chapter.verse" (for example "2.47"). Include a verse only if you can identify
+   it with confidence from the words he recites or from his own statement of
+   chapter and verse. Otherwise leave the list empty. Never guess.
+4. other_refs: other scriptures he names or quotes (for example "Kathopanishad",
+   "Ramayana"), as he names them. Empty if none.
+5. confidence: "high" if the audio was clear and you are sure of the transcript;
+   "medium" if some words or a quotation were uncertain; "low" if substantial
+   parts were unclear, noisy, or you could not follow them.
+6. confidence_reason: one line saying why, or an empty string when high.
+
+If the clip has no speech by the teacher (silence, music, an introduction by
+someone else), set telugu to "[...]" and describe what you hear in english in
+square brackets.

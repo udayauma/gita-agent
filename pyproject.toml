@@ -39,6 +39,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "T20"]
 
 [tool.ruff.lint.per-file-ignores]
 "gita/cli.py" = ["T20"]
+"tests/**" = ["E501"]
 
 [tool.mypy]
 python_version = "3.13"

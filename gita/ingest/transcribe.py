@@ -20,30 +20,26 @@ logger = logging.getLogger(__name__)
 
 TIMEOUT_MS = 600_000
 ATTEMPTS = 3
-MAX_OUTPUT_TOKENS = 32_000
+MAX_OUTPUT_TOKENS = 16_000
 
 RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "OBJECT",
     "properties": {
+        "telugu": {"type": "STRING"},
+        "english": {"type": "STRING"},
+        "verse_refs": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "other_refs": {"type": "ARRAY", "items": {"type": "STRING"}},
         "confidence": {"type": "STRING", "enum": ["high", "medium", "low"]},
         "confidence_reason": {"type": "STRING"},
-        "segments": {
-            "type": "ARRAY",
-            "items": {
-                "type": "OBJECT",
-                "properties": {
-                    "start": {"type": "STRING"},
-                    "end": {"type": "STRING"},
-                    "telugu": {"type": "STRING"},
-                    "english": {"type": "STRING"},
-                    "verse_refs": {"type": "ARRAY", "items": {"type": "STRING"}},
-                    "other_refs": {"type": "ARRAY", "items": {"type": "STRING"}},
-                },
-                "required": ["start", "end", "telugu", "english", "verse_refs", "other_refs"],
-            },
-        },
     },
-    "required": ["confidence", "confidence_reason", "segments"],
+    "required": [
+        "telugu",
+        "english",
+        "verse_refs",
+        "other_refs",
+        "confidence",
+        "confidence_reason",
+    ],
 }
 
 

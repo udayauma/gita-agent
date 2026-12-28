@@ -1,9 +1,14 @@
-"""Split a video into overlapping windows (docs/content_spec.md section 4.3).
+"""Split a video into short overlapping windows.
 
-Each window has a *core*: the stretch of the video it is responsible for. The clip
-sent to the model is the core padded by the overlap on each side, so speech at a
-boundary is heard whole by both neighbours. The two versions are reconciled when the
-video is assembled (``gita.ingest.parse.stitch``).
+Windows are short (two minutes by default) for a reason found the hard way. Given a
+ten-minute clip, the model transcribed the first part faithfully, thinned out the
+rest, and spread invented timestamps evenly over the whole clip so that it looked
+complete. In short clips it stays accurate. So each window becomes exactly one
+passage, and the passage's times are the window's own: a link can be off by at most
+the length of a window, never by drift.
+
+Each window has a *core*, and the clip sent to the model is the core padded by the
+overlap on each side, so a sentence cut at a boundary is heard whole by a neighbour.
 """
 
 from pydantic import Field
@@ -22,8 +27,12 @@ class Window(Record):
     def name(self) -> str:
         return f"w{self.index:03d}"
 
+    @property
+    def clip_seconds(self) -> int:
+        return self.clip_end_s - self.clip_start_s
 
-def plan_windows(duration_s: int, window_s: int = 600, overlap_s: int = 30) -> list[Window]:
+
+def plan_windows(duration_s: int, window_s: int = 120, overlap_s: int = 10) -> list[Window]:
     if duration_s <= 0:
         raise ValueError("duration must be positive")
     if window_s <= 0 or overlap_s < 0 or overlap_s >= window_s:

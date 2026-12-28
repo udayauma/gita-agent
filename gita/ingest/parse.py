@@ -1,50 +1,49 @@
-"""Turn one window's model output into segments, and grade how far to trust it.
+"""Turn one window's model output into one passage, and grade how far to trust it.
 
-The model's own confidence is only a starting point; it can lower a grade, never raise
-one above what the checks here allow (docs/content_spec.md section 4.4). The MVP uses
-three signals: the model's self-report, whether the output parses cleanly, and whether
-the Telugu field is actually in Telugu script.
+One window, one passage. The passage's start and end are the window's clip, taken
+from the plan and never from the model, because the model's own timestamps proved to
+be invented (see ``gita.ingest.windows``).
+
+Completeness is judged from outside the model too. The amount of Telugu per second of
+clip is compared with a floor here, and with the rest of the video when it is
+assembled (``grade_against_video``). The model's own confidence can lower a grade,
+never raise one above what these checks allow (docs/content_spec.md section 4.4).
 """
 
 import json
-import re
+import statistics
 from typing import Any
 
 from gita.ingest.windows import Window
 from gita.models import Confidence, Segment, VerseRef
 
-_TIMESTAMP = re.compile(r"^(?:(\d+):)?(\d{1,3}):(\d{2})$")
 _GRADES: tuple[Confidence, ...] = ("low", "medium", "high")
 
-# The model's timestamps are approximate. An end time a little past the clip is clamped
-# to the clip; one far past it means the timestamps cannot be trusted at all.
-CLIP_TOLERANCE_S = 90.0
-# Real output has stopped minutes early or skipped stretches while reporting high
-# confidence. A window must account for its whole clip, give or take this much.
-COVERAGE_SLACK_S = 45.0
 # Share of non-space characters in the Telugu field that must be Telugu script.
 # He code-switches into English and quotes Sanskrit, so this is well below one.
 MIN_TELUGU_FRACTION = 0.6
 MIN_SCRIPT_SAMPLE = 20
 SILENCE_MARKER = "[...]"
 
+# Measured on the first video: about 11 non-space Telugu characters per second of
+# speech. A clip far below this was cut short or thinned out, and is asked for again.
+MIN_CHARS_PER_SECOND = 4.0
+# Only clips long enough for the rate to mean something are held to the floor.
+MIN_SECONDS_FOR_RATE = 30
+# Against the video's own median: below this share a passage is marked down.
+SPARSE_SHARE_OF_MEDIAN = 0.6
+
 
 class WindowParseError(ValueError):
     """The model's output for a window cannot be used at all."""
 
 
-def parse_timestamp(text: str) -> float:
-    match = _TIMESTAMP.match(text.strip())
-    if match is None:
-        raise WindowParseError(f"not a timestamp: {text!r}")
-    hours, minutes, seconds = match.group(1), int(match.group(2)), int(match.group(3))
-    if seconds >= 60:
-        raise WindowParseError(f"not a timestamp: {text!r}")
-    return float((int(hours) if hours else 0) * 3600 + minutes * 60 + seconds)
-
-
 def lowest(*grades: Confidence) -> Confidence:
     return min(grades, key=_GRADES.index)
+
+
+def speech_chars(text: str) -> int:
+    return sum(not char.isspace() for char in text)
 
 
 def telugu_fraction(text: str) -> float:
@@ -55,8 +54,7 @@ def telugu_fraction(text: str) -> float:
 
 
 def script_grade(telugu: str) -> tuple[Confidence, str]:
-    sample = "".join(char for char in telugu if not char.isspace())
-    if len(sample) < MIN_SCRIPT_SAMPLE:
+    if speech_chars(telugu) < MIN_SCRIPT_SAMPLE:
         return "high", ""
     if telugu_fraction(telugu) < MIN_TELUGU_FRACTION:
         return "low", "telugu field is mostly not in Telugu script"
@@ -85,99 +83,87 @@ def parse_window(
     model_id: str,
     prompt_version: str,
     transcript_version: str,
-) -> list[Segment]:
-    """Every passage in this window's clip, with times measured from the start of the video.
+) -> Segment | None:
+    """The passage for this window, or ``None`` if the clip holds no speech of his.
 
-    Neighbouring windows overlap, so their passages are reconciled afterwards by
-    ``stitch``; deciding here, one window at a time, can lose speech at a boundary.
+    Raises ``WindowParseError`` when the output is malformed, lacks a transcript or a
+    translation, or holds too little speech for the length of the clip.
     """
+    where = f"{video_id} {window.name}"
     try:
         data = json.loads(raw_json)
         model_grade: Confidence = data["confidence"]
         model_reason = str(data.get("confidence_reason", ""))
-        raw_segments: list[dict[str, Any]] = data["segments"]
+        telugu = str(data["telugu"]).strip()
+        english = str(data["english"]).strip()
+        verse_refs = data.get("verse_refs", [])
+        other_refs = data.get("other_refs", [])
     except (json.JSONDecodeError, KeyError, TypeError) as error:
-        raise WindowParseError(
-            f"{video_id} {window.name}: output is not the expected JSON"
-        ) from error
-    if model_grade not in _GRADES or not isinstance(raw_segments, list) or not raw_segments:
-        raise WindowParseError(f"{video_id} {window.name}: no usable segments")
+        raise WindowParseError(f"{where}: output is not the expected JSON") from error
+    if model_grade not in _GRADES or not isinstance(verse_refs, list):
+        raise WindowParseError(f"{where}: output is not the expected JSON")
+    if not isinstance(other_refs, list):
+        raise WindowParseError(f"{where}: output is not the expected JSON")
 
-    clip_length = float(window.clip_end_s - window.clip_start_s)
-    spans: list[tuple[float, float, dict[str, Any]]] = []
-    previous_end = 0.0
-    for item in raw_segments:
-        try:
-            start, end = parse_timestamp(str(item["start"])), parse_timestamp(str(item["end"]))
-        except KeyError as error:
-            raise WindowParseError(f"{video_id} {window.name}: passage without times") from error
-        if end <= start or start < previous_end or end > clip_length + CLIP_TOLERANCE_S:
-            raise WindowParseError(f"{video_id} {window.name}: timestamps out of order or range")
-        if start - previous_end > COVERAGE_SLACK_S:
-            raise WindowParseError(
-                f"{video_id} {window.name}: incomplete, nothing between "
-                f"{previous_end:.0f}s and {start:.0f}s of the clip"
-            )
-        previous_end = end
-        spans.append((min(start, clip_length), min(end, clip_length), item))
-    if previous_end < clip_length - COVERAGE_SLACK_S:
+    if telugu == SILENCE_MARKER:
+        return None
+    if not telugu or not english:
+        raise WindowParseError(f"{where}: the passage is missing its transcript or translation")
+
+    rate = speech_chars(telugu) / window.clip_seconds
+    if window.clip_seconds >= MIN_SECONDS_FOR_RATE and rate < MIN_CHARS_PER_SECOND:
         raise WindowParseError(
-            f"{video_id} {window.name}: incomplete, stops at {previous_end:.0f}s "
-            f"of a {clip_length:.0f}s clip"
+            f"{where}: incomplete, {rate:.1f} characters of Telugu per second "
+            f"for a {window.clip_seconds}s clip"
         )
 
-    segments: list[Segment] = []
-    for start, end, item in spans:
-        telugu, english = str(item.get("telugu", "")).strip(), str(item.get("english", "")).strip()
-        if telugu == SILENCE_MARKER:
-            continue
-        if not telugu or not english:
-            raise WindowParseError(
-                f"{video_id} {window.name}: a passage is missing its transcript or translation"
-            )
-        if end <= start:
-            continue
-        start_s, end_s = window.clip_start_s + start, window.clip_start_s + end
-        grade, reason = script_grade(telugu)
-        segments.append(
-            Segment(
-                segment_id=f"{video_id}:{window.name}:{int(start_s):05d}",
-                source_id=source_id,
-                video_id=video_id,
-                start_s=start_s,
-                end_s=end_s,
-                telugu=telugu,
-                english=english,
-                verse_refs=parse_verse_refs(item.get("verse_refs", [])),
-                other_refs=tuple(str(ref) for ref in item.get("other_refs", [])),
-                confidence=lowest(model_grade, grade),
-                confidence_reason=reason or model_reason,
-                model_id=model_id,
-                prompt_version=prompt_version,
-                transcript_version=transcript_version,
-            )
-        )
-    return segments
+    grade, reason = script_grade(telugu)
+    return Segment(
+        segment_id=f"{video_id}:{window.name}:{window.clip_start_s:05d}",
+        source_id=source_id,
+        video_id=video_id,
+        start_s=float(window.clip_start_s),
+        end_s=float(window.clip_end_s),
+        telugu=telugu,
+        english=english,
+        verse_refs=parse_verse_refs(verse_refs),
+        other_refs=tuple(str(ref) for ref in other_refs),
+        confidence=lowest(model_grade, grade),
+        confidence_reason=reason or model_reason,
+        model_id=model_id,
+        prompt_version=prompt_version,
+        transcript_version=transcript_version,
+    )
 
 
-def stitch(per_window: list[tuple[Window, list[Segment]]]) -> list[Segment]:
-    """Join the windows of one video so that no speech is lost at a boundary.
+def chars_per_second(segment: Segment) -> float:
+    return speech_chars(segment.telugu) / (segment.end_s - segment.start_s)
 
-    Each window keeps the passages that start inside its core, except those that an
-    earlier window has already covered in full. Passages are only ever dropped for
-    being covered by a *previous* window; consecutive passages from the same window
-    are all kept, however short. Because each window accounts for its whole clip, this
-    leaves no hole; at worst a passage at a boundary repeats part of its neighbour.
+
+def grade_against_video(segments: list[Segment]) -> list[Segment]:
+    """Mark down passages that are sparse next to the rest of the same video.
+
+    A passage well below the video's median rate of speech may be a real pause or a
+    recitation, or the model may have thinned it out. It cannot be told which from
+    here, so the passage is kept and capped at ``medium`` with the reason recorded.
     """
-    kept: list[Segment] = []
-    covered_until = 0.0
-    for window, segments in sorted(per_window, key=lambda pair: pair[0].index):
-        covered_by_earlier_windows = covered_until
-        for segment in sorted(segments, key=lambda item: item.start_s):
-            if segment.start_s >= window.core_end_s:
-                continue
-            if segment.end_s <= covered_by_earlier_windows:
-                continue
-            kept.append(segment)
-            covered_until = max(covered_until, segment.end_s)
-    return kept
+    rated = [s for s in segments if s.end_s - s.start_s >= MIN_SECONDS_FOR_RATE]
+    if len(rated) < 3:
+        return list(segments)
+    median = statistics.median(chars_per_second(segment) for segment in rated)
+    graded: list[Segment] = []
+    for segment in segments:
+        rate = chars_per_second(segment)
+        is_rated = segment.end_s - segment.start_s >= MIN_SECONDS_FOR_RATE
+        if is_rated and rate < SPARSE_SHARE_OF_MEDIAN * median:
+            note = f"sparse: {rate:.1f} characters per second against a median of {median:.1f}"
+            segment = segment.model_copy(
+                update={
+                    "confidence": lowest(segment.confidence, "medium"),
+                    "confidence_reason": "; ".join(
+                        part for part in (segment.confidence_reason, note) if part
+                    ),
+                }
+            )
+        graded.append(segment)
+    return graded

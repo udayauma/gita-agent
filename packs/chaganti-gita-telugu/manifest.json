@@ -19,9 +19,9 @@
   ],
   "transcription": {
     "model_id": "gemini-3.8-flash",
-    "prompt_version": "transcribe_v1",
-    "window_s": 600,
-    "overlap_s": 30
+    "prompt_version": "transcribe_v2",
+    "window_s": 120,
+    "overlap_s": 10
   },
   "videos": [
     {

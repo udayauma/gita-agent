@@ -13,13 +13,15 @@ from google import genai
 
 from gita.ingest import transcribe as transcribe_module
 from gita.ingest.parse import (
+    MIN_CHARS_PER_SECOND,
     WindowParseError,
+    chars_per_second,
+    grade_against_video,
     lowest,
-    parse_timestamp,
     parse_verse_refs,
     parse_window,
     script_grade,
-    stitch,
+    speech_chars,
     telugu_fraction,
 )
 from gita.ingest.pipeline import (
@@ -40,105 +42,109 @@ from gita.ingest.transcribe import (
     video_url,
 )
 from gita.ingest.windows import Window, plan_windows
-from gita.models import VerseRef
+from gita.models import Segment, VerseRef
 
-INVENTED_TELUGU = "ఇది పరీక్ష కోసం కల్పించిన వాక్యం మాత్రమే"
+INVENTED_SENTENCE = "ఇది పరీక్ష కోసం కల్పించిన వాక్యం మాత్రమే. "
 INVENTED_ENGLISH = "This is a sentence invented only for a test."
-SETTINGS = TranscriptionSettings(model_id="test-model", prompt_version="transcribe_v1")
-VIDEO = Video(source_id="gita", video_id="vid123", duration_s=1500, title="Invented title")
+SETTINGS = TranscriptionSettings(model_id="test-model", prompt_version="transcribe_v2")
+VIDEO = Video(source_id="gita", video_id="vid123", duration_s=300, title="Invented title")
+WINDOWS = plan_windows(300)
 
 
-def passage(start: str, end: str, **overrides: Any) -> dict[str, Any]:
-    item: dict[str, Any] = {
-        "start": start,
-        "end": end,
-        "telugu": INVENTED_TELUGU,
+def telugu_for(seconds: int, chars_per_second: float = 10.0) -> str:
+    """Invented Telugu of about the length real speech would have for a clip this long."""
+    wanted = int(seconds * chars_per_second)
+    text = ""
+    while speech_chars(text) < wanted:
+        text += INVENTED_SENTENCE
+    return text.strip()
+
+
+def output(window: Window, **overrides: Any) -> str:
+    data: dict[str, Any] = {
+        "telugu": telugu_for(window.clip_seconds),
         "english": INVENTED_ENGLISH,
         "verse_refs": [],
         "other_refs": [],
+        "confidence": "high",
+        "confidence_reason": "",
     }
-    item.update(overrides)
-    return item
+    data.update(overrides)
+    return json.dumps(data, ensure_ascii=False)
 
 
-def output(*passages: dict[str, Any], confidence: str = "high", reason: str = "") -> str:
-    return json.dumps(
-        {"confidence": confidence, "confidence_reason": reason, "segments": list(passages)},
-        ensure_ascii=False,
-    )
-
-
-def parse(raw: str, window: Window) -> list[Any]:
+def parse(raw: str, window: Window) -> Segment | None:
     return parse_window(
         raw,
         window=window,
         video_id="vid123",
         source_id="gita",
         model_id="test-model",
-        prompt_version="transcribe_v1",
+        prompt_version="transcribe_v2",
         transcript_version="test",
     )
 
 
+def parsed(raw: str, window: Window) -> Segment:
+    segment = parse(raw, window)
+    assert segment is not None
+    return segment
+
+
 class TestPlanWindows:
-    def test_cores_tile_the_video_and_clips_overlap(self) -> None:
-        windows = plan_windows(1500, window_s=600, overlap_s=30)
+    def test_two_minute_cores_tile_the_video_and_clips_overlap(self) -> None:
+        windows = plan_windows(300)
         assert [(w.core_start_s, w.core_end_s) for w in windows] == [
-            (0, 600),
-            (600, 1200),
-            (1200, 1500),
+            (0, 120),
+            (120, 240),
+            (240, 300),
         ]
         assert [(w.clip_start_s, w.clip_end_s) for w in windows] == [
-            (0, 630),
-            (570, 1230),
-            (1170, 1500),
+            (0, 130),
+            (110, 250),
+            (230, 300),
         ]
         assert [w.name for w in windows] == ["w000", "w001", "w002"]
+        assert windows[1].clip_seconds == 140
 
     def test_short_video_is_one_window(self) -> None:
-        (window,) = plan_windows(240)
-        assert (window.clip_start_s, window.clip_end_s) == (0, 240)
+        (window,) = plan_windows(90)
+        assert (window.clip_start_s, window.clip_end_s) == (0, 90)
 
     def test_exact_multiple_has_no_empty_tail(self) -> None:
-        assert len(plan_windows(1200)) == 2
+        assert len(plan_windows(240)) == 2
 
     def test_cores_leave_no_gap_between_windows(self) -> None:
-        windows = plan_windows(1500)
+        windows = plan_windows(3581)
+        assert len(windows) == 30
         assert windows[0].core_start_s == 0
-        assert windows[-1].core_end_s == 1500
+        assert windows[-1].core_end_s == 3581
         for earlier, later in zip(windows, windows[1:], strict=False):
             assert earlier.core_end_s == later.core_start_s
+            assert later.clip_start_s < earlier.clip_end_s
 
     @pytest.mark.parametrize(
-        ("duration", "window", "overlap"), [(0, 600, 30), (100, 0, 0), (100, 30, 30)]
+        ("duration", "window", "overlap"), [(0, 120, 10), (100, 0, 0), (100, 30, 30)]
     )
     def test_rejects_nonsense(self, duration: int, window: int, overlap: int) -> None:
         with pytest.raises(ValueError):
             plan_windows(duration, window, overlap)
 
 
-class TestTimestampsAndGrades:
-    @pytest.mark.parametrize(
-        ("text", "seconds"), [("00:00", 0), ("09:25", 565), ("1:02:03", 3723), (" 10:31 ", 631)]
-    )
-    def test_parses(self, text: str, seconds: float) -> None:
-        assert parse_timestamp(text) == seconds
-
-    @pytest.mark.parametrize("text", ["", "5", "1:75", "ab:cd", "1:2:3:4"])
-    def test_rejects(self, text: str) -> None:
-        with pytest.raises(WindowParseError):
-            parse_timestamp(text)
-
+class TestGrades:
     def test_lowest_grade_wins(self) -> None:
         assert lowest("high", "medium") == "medium"
         assert lowest("low", "high", "medium") == "low"
 
+    def test_speech_chars_ignores_whitespace(self) -> None:
+        assert speech_chars(" అ ఆ\n ఇ ") == 3
+
     def test_telugu_text_passes_the_script_check(self) -> None:
-        assert telugu_fraction(INVENTED_TELUGU) == 1.0
-        assert script_grade(INVENTED_TELUGU)[0] == "high"
+        assert telugu_fraction(INVENTED_SENTENCE) > 0.9
+        assert script_grade(INVENTED_SENTENCE)[0] == "high"
 
     def test_code_switching_is_tolerated(self) -> None:
-        assert script_grade(INVENTED_TELUGU + " court oath")[0] == "high"
+        assert script_grade(INVENTED_SENTENCE + " court oath")[0] == "high"
 
     def test_english_in_the_telugu_field_is_low(self) -> None:
         grade, reason = script_grade("This whole passage was written in English by mistake.")
@@ -153,210 +159,110 @@ class TestTimestampsAndGrades:
         assert refs == (VerseRef(chapter=2, verse=47), VerseRef(chapter=18, verse=66))
 
 
-FILLER = "(invented filler)"
-
-
-def at(seconds: int) -> str:
-    return f"{seconds // 60:02d}:{seconds % 60:02d}"
-
-
-def covering(window: Window, *passages: dict[str, Any], **kwargs: Any) -> str:
-    """Model output that accounts for the whole clip, with filler around the passages."""
-    length = window.clip_end_s - window.clip_start_s
-    items = list(passages)
-    if parse_timestamp(items[0]["start"]) > 0:
-        items.insert(0, passage("00:00", items[0]["start"], english=FILLER))
-    if parse_timestamp(items[-1]["end"]) < length:
-        items.append(passage(items[-1]["end"], at(length), english=FILLER))
-    return output(*items, **kwargs)
-
-
-def kept(raw: str, window: Window) -> list[Any]:
-    return [segment for segment in parse(raw, window) if segment.english != FILLER]
-
-
 class TestParseWindow:
-    FIRST = plan_windows(1500)[0]
-    SECOND = plan_windows(1500)[1]
+    SECOND = WINDOWS[1]
 
-    def test_times_are_measured_from_the_start_of_the_video(self) -> None:
-        (segment,) = kept(covering(self.SECOND, passage("00:40", "01:40")), self.SECOND)
-        assert (segment.start_s, segment.end_s) == (610.0, 670.0)
-        assert segment.segment_id == "vid123:w001:00610"
-        assert segment.link.endswith("v=vid123&t=610s")
+    def test_times_come_from_the_window_not_the_model(self) -> None:
+        segment = parsed(output(self.SECOND, start="07:00", end="09:00"), self.SECOND)
+        assert (segment.start_s, segment.end_s) == (110.0, 250.0)
+        assert segment.segment_id == "vid123:w001:00110"
+        assert segment.link.endswith("v=vid123&t=110s")
 
-    def test_returns_every_passage_in_the_clip_for_stitching(self) -> None:
-        segments = parse(covering(self.SECOND, passage("00:10", "00:50")), self.SECOND)
-        assert [(s.start_s, s.end_s) for s in segments] == [
-            (570.0, 580.0),
-            (580.0, 620.0),
-            (620.0, 1230.0),
-        ]
-
-    def test_a_passage_without_a_translation_is_refused(self) -> None:
-        raw = covering(self.SECOND, passage("00:40", "01:40", english="  "))
-        with pytest.raises(WindowParseError, match="missing its transcript or translation"):
-            parse(raw, self.SECOND)
-
-    def test_a_passage_without_a_transcript_is_refused(self) -> None:
-        raw = covering(self.SECOND, passage("00:40", "01:40", telugu=""))
-        with pytest.raises(WindowParseError, match="missing its transcript or translation"):
-            parse(raw, self.SECOND)
-
-    def test_carries_references_and_provenance(self) -> None:
-        raw = covering(
-            self.SECOND,
-            passage("00:40", "01:40", verse_refs=["2.47", "nonsense"], other_refs=["Ramayana"]),
-        )
-        (segment,) = kept(raw, self.SECOND)
+    def test_carries_text_references_and_provenance(self) -> None:
+        raw = output(self.SECOND, verse_refs=["2.47", "nonsense"], other_refs=["Ramayana"])
+        segment = parsed(raw, self.SECOND)
+        assert segment.telugu == telugu_for(140)
+        assert segment.english == INVENTED_ENGLISH
         assert segment.verse_refs == (VerseRef(chapter=2, verse=47),)
         assert segment.other_refs == ("Ramayana",)
         assert (segment.model_id, segment.prompt_version, segment.transcript_version) == (
             "test-model",
-            "transcribe_v1",
+            "transcribe_v2",
             "test",
         )
 
     def test_model_confidence_can_lower_the_grade(self) -> None:
-        raw = covering(
-            self.SECOND,
-            passage("00:40", "01:40"),
-            confidence="medium",
-            reason="a quotation was unclear",
-        )
-        (segment,) = kept(raw, self.SECOND)
+        raw = output(self.SECOND, confidence="medium", confidence_reason="a quotation was unclear")
+        segment = parsed(raw, self.SECOND)
         assert segment.confidence == "medium"
         assert segment.confidence_reason == "a quotation was unclear"
 
     def test_checks_can_lower_the_grade_below_the_models(self) -> None:
-        raw = covering(
-            self.SECOND,
-            passage("00:40", "01:40", telugu="Entirely English text in the Telugu field here."),
-        )
-        (segment,) = kept(raw, self.SECOND)
+        english_only = "Entirely English text in the Telugu field here. " * 40
+        segment = parsed(output(self.SECOND, telugu=english_only), self.SECOND)
         assert segment.confidence == "low"
         assert not segment.usable_in_lessons
 
-    def test_marked_silence_is_dropped(self) -> None:
-        raw = covering(
-            self.SECOND,
-            passage("00:40", "01:00", telugu="[...]", english="[music]"),
-            passage("01:00", "02:10"),
-        )
-        assert [s.start_s for s in kept(raw, self.SECOND)] == [630.0]
+    def test_a_clip_with_no_speech_gives_no_passage(self) -> None:
+        assert parse(output(self.SECOND, telugu="[...]", english="[music]"), self.SECOND) is None
 
-    def test_an_end_time_slightly_past_the_clip_is_clamped(self) -> None:
-        # Seen in real output: an 11:00 end on a 10:30 clip.
-        raw = output(passage("00:00", "09:31"), passage("09:31", "11:00"))
-        segments = parse(raw, self.FIRST)
-        assert segments[-1].end_s <= self.FIRST.clip_end_s
+    def test_too_little_speech_for_the_clip_is_refused(self) -> None:
+        # Seen in real output on long clips: the model thins out or stops early.
+        thin = telugu_for(140, chars_per_second=MIN_CHARS_PER_SECOND - 1.5)
+        with pytest.raises(
+            WindowParseError, match="incomplete, .* characters of Telugu per second"
+        ):
+            parse(output(self.SECOND, telugu=thin), self.SECOND)
 
-    def test_output_that_stops_early_is_refused(self) -> None:
-        # Seen in real output: three passages covering two minutes of an eleven-minute clip.
-        raw = output(
-            passage("00:00", "00:42"), passage("00:42", "01:40"), passage("01:40", "02:00")
-        )
-        with pytest.raises(WindowParseError, match="incomplete, stops at 120s"):
-            parse(raw, self.FIRST)
+    def test_speech_at_the_floor_is_accepted(self) -> None:
+        enough = telugu_for(140, chars_per_second=MIN_CHARS_PER_SECOND + 0.5)
+        assert parse(output(self.SECOND, telugu=enough), self.SECOND) is not None
 
-    def test_output_with_a_hole_in_it_is_refused(self) -> None:
-        raw = output(passage("00:00", "02:00"), passage("06:00", "10:30"))
-        with pytest.raises(WindowParseError, match="nothing between 120s and 360s"):
-            parse(raw, self.FIRST)
+    def test_a_very_short_clip_is_not_held_to_the_rate(self) -> None:
+        (short,) = plan_windows(20)
+        assert parse(output(short, telugu="చిన్న మాట"), short) is not None
 
-    def test_output_that_starts_late_is_refused(self) -> None:
-        with pytest.raises(WindowParseError, match="incomplete"):
-            parse(output(passage("03:00", "10:30")), self.FIRST)
+    @pytest.mark.parametrize("field", ["telugu", "english"])
+    def test_a_missing_transcript_or_translation_is_refused(self, field: str) -> None:
+        with pytest.raises(WindowParseError, match="missing its transcript or translation"):
+            parse(output(self.SECOND, **{field: "  "}), self.SECOND)
 
     @pytest.mark.parametrize(
         "raw",
         [
             "not json",
-            json.dumps({"segments": []}),
-            output(),
-            json.dumps(
-                {
-                    "confidence": "certain",
-                    "confidence_reason": "",
-                    "segments": [passage("00:00", "10:30")],
-                }
-            ),
-            output(passage("01:00", "00:30")),
-            output(passage("00:00", "06:00"), passage("05:30", "10:30")),
-            output(passage("00:00", "30:00")),
-            output(passage("0", "1")),
-            json.dumps(
-                {"confidence": "high", "confidence_reason": "", "segments": [{"telugu": "x"}]}
-            ),
+            "[]",
+            json.dumps({"telugu": "x"}),
+            json.dumps({"telugu": "x", "english": "y", "confidence": "certain"}),
+            json.dumps({"telugu": "x", "english": "y", "confidence": "high", "verse_refs": "2.47"}),
+            json.dumps({"telugu": "x", "english": "y", "confidence": "high", "other_refs": 3}),
         ],
     )
-    def test_unusable_output_is_refused(self, raw: str) -> None:
+    def test_malformed_output_is_refused(self, raw: str) -> None:
         with pytest.raises(WindowParseError):
-            parse(raw, self.FIRST)
+            parse(raw, self.SECOND)
 
 
-class TestStitch:
-    WINDOWS = plan_windows(1500)
+class TestGradeAgainstVideo:
+    def passages(self, *rates: float) -> list[Segment]:
+        windows = plan_windows(120 * len(rates))
+        return [
+            parsed(output(window, telugu=telugu_for(window.clip_seconds, rate)), window)
+            for window, rate in zip(windows, rates, strict=True)
+        ]
 
-    def segments(self, window: Window, *spans: tuple[int, int]) -> tuple[Window, list[Any]]:
-        """Passages given in video seconds, as that window's model output would hold them."""
-        raw = output(
-            *(passage(at(a - window.clip_start_s), at(b - window.clip_start_s)) for a, b in spans)
+    def test_a_passage_sparse_next_to_the_rest_is_capped_at_medium(self) -> None:
+        graded = grade_against_video(self.passages(10, 10.5, 5, 11, 10))
+        assert [s.confidence for s in graded] == ["high", "high", "medium", "high", "high"]
+        assert "sparse" in graded[2].confidence_reason
+        assert chars_per_second(graded[2]) < chars_per_second(graded[0])
+
+    def test_even_speech_is_left_alone(self) -> None:
+        passages = self.passages(9, 10, 11, 10.5)
+        assert grade_against_video(passages) == passages
+
+    def test_a_sparse_passage_keeps_a_lower_grade_and_its_reason(self) -> None:
+        passages = self.passages(10, 10, 5, 10)
+        passages[2] = passages[2].model_copy(
+            update={"confidence": "low", "confidence_reason": "noisy"}
         )
-        return window, parse(raw, window)
+        graded = grade_against_video(passages)
+        assert graded[2].confidence == "low"
+        assert graded[2].confidence_reason.startswith("noisy; sparse")
 
-    def spans(self, stitched: list[Any]) -> list[tuple[float, float]]:
-        return [(s.start_s, s.end_s) for s in stitched]
-
-    def test_no_speech_is_lost_when_neighbours_cut_the_boundary_differently(self) -> None:
-        # The reviewer's case: a midpoint rule drops 580-630 from the first window and
-        # 570-620 from the second, losing 580-620 altogether.
-        first = self.segments(self.WINDOWS[0], (0, 580), (580, 630))
-        second = self.segments(self.WINDOWS[1], (570, 620), (620, 1230))
-        stitched = stitch([first, second])
-        assert self.spans(stitched) == [(0.0, 580.0), (580.0, 630.0), (620.0, 1230.0)]
-
-    def test_every_second_of_the_video_is_covered(self) -> None:
-        per_window = [
-            self.segments(self.WINDOWS[0], (0, 300), (300, 560), (560, 630)),
-            self.segments(self.WINDOWS[1], (570, 640), (640, 1190), (1190, 1230)),
-            self.segments(self.WINDOWS[2], (1170, 1210), (1210, 1500)),
-        ]
-        stitched = stitch(per_window)
-        covered = 0.0
-        for start, end in self.spans(stitched):
-            assert start <= covered
-            covered = max(covered, end)
-        assert covered == 1500.0
-
-    def test_a_passage_already_covered_is_not_repeated(self) -> None:
-        first = self.segments(self.WINDOWS[0], (0, 600), (600, 630))
-        second = self.segments(self.WINDOWS[1], (570, 600), (600, 1230))
-        assert self.spans(stitch([first, second])) == [(0.0, 600.0), (600.0, 1230.0)]
-
-    def test_short_passages_within_a_window_are_kept(self) -> None:
-        # The reviewer's case: 0-57 then 57-60 in one short clip; the tail must survive.
-        (window,) = plan_windows(60)
-        only = self.segments(window, (0, 57), (57, 60))
-        assert self.spans(stitch([only])) == [(0.0, 57.0), (57.0, 60.0)]
-
-    def test_short_passages_after_a_boundary_are_kept(self) -> None:
-        first = self.segments(self.WINDOWS[0], (0, 580), (580, 630))
-        second = self.segments(self.WINDOWS[1], (570, 628), (628, 632), (632, 1230))
-        assert self.spans(stitch([first, second])) == [
-            (0.0, 580.0),
-            (580.0, 630.0),
-            (628.0, 632.0),
-            (632.0, 1230.0),
-        ]
-
-    def test_order_of_windows_given_does_not_matter(self) -> None:
-        first = self.segments(self.WINDOWS[0], (0, 580), (580, 630))
-        second = self.segments(self.WINDOWS[1], (570, 620), (620, 1230))
-        assert stitch([second, first]) == stitch([first, second])
-
-    def test_nothing_in_gives_nothing_out(self) -> None:
-        assert stitch([]) == []
+    def test_too_few_passages_to_compare_are_left_alone(self) -> None:
+        passages = self.passages(10, 5)
+        assert grade_against_video(passages) == passages
 
 
 class FakeTranscriber:
@@ -369,24 +275,12 @@ class FakeTranscriber:
     def transcribe(self, video_id: str, window: Window, prompt: str) -> WindowResult:
         self.calls.append((video_id, window.name))
         self.attempts += 1
-        if self.attempts <= self.bad_first:
-            return WindowResult(
-                raw_json=self.bad_output, input_tokens=1000, output_tokens=100, seconds=0.1
-            )
-        length = window.clip_end_s - window.clip_start_s
-        offset = window.core_start_s - window.clip_start_s
-
-        passages = []
-        if offset:
-            passages.append(passage("00:00", at(offset)))
-        passages.append(passage(at(offset), at(offset + 120), verse_refs=["2.47"]))
-        passages.append(passage(at(offset + 120), at(length)))
-        return WindowResult(
-            raw_json=output(*passages),
-            input_tokens=1000,
-            output_tokens=100,
-            seconds=0.1,
+        raw = (
+            self.bad_output
+            if self.attempts <= self.bad_first
+            else output(window, verse_refs=["2.47"])
         )
+        return WindowResult(raw_json=raw, input_tokens=1000, output_tokens=100, seconds=0.1)
 
 
 class TestIngestVideo:
@@ -401,23 +295,26 @@ class TestIngestVideo:
             **kwargs,
         )
 
-    def test_transcribes_every_window_and_writes_segments(self, tmp_path: Path) -> None:
+    def test_one_passage_per_window_with_the_windows_times(self, tmp_path: Path) -> None:
         transcriber = FakeTranscriber()
         report = self.run(tmp_path, transcriber)
-        assert report.windows_total == 3
-        assert report.windows_transcribed == 3
-        assert report.segments == 6
+        assert (report.windows_total, report.windows_transcribed, report.segments) == (3, 3, 3)
         assert (report.input_tokens, report.output_tokens) == (3000, 300)
         segments = read_segments(segments_path(tmp_path, "vid123"))
-        assert [segment.start_s for segment in segments] == [
-            0.0,
-            120.0,
-            600.0,
-            720.0,
-            1200.0,
-            1320.0,
+        assert [(s.start_s, s.end_s) for s in segments] == [
+            (0.0, 130.0),
+            (110.0, 250.0),
+            (230.0, 300.0),
         ]
-        assert all(segment.telugu == INVENTED_TELUGU for segment in segments)
+        assert all(s.verse_refs == (VerseRef(chapter=2, verse=47),) for s in segments)
+
+    def test_the_whole_video_is_covered(self, tmp_path: Path) -> None:
+        self.run(tmp_path, FakeTranscriber())
+        covered = 0.0
+        for segment in read_segments(segments_path(tmp_path, "vid123")):
+            assert segment.start_s <= covered
+            covered = max(covered, segment.end_s)
+        assert covered == VIDEO.duration_s
 
     def test_a_rerun_calls_the_model_for_nothing(self, tmp_path: Path) -> None:
         self.run(tmp_path, FakeTranscriber())
@@ -426,18 +323,18 @@ class TestIngestVideo:
         assert again.calls == []
         assert (report.windows_transcribed, report.windows_skipped) == (0, 3)
         assert (report.input_tokens, report.output_tokens) == (0, 0)
-        assert report.segments == 6
+        assert report.segments == 3
 
     def test_only_missing_windows_are_transcribed(self, tmp_path: Path) -> None:
         self.run(tmp_path, FakeTranscriber())
-        raw_path(tmp_path, "vid123", plan_windows(1500)[1]).unlink()
+        raw_path(tmp_path, "vid123", WINDOWS[1]).unlink()
         again = FakeTranscriber()
         self.run(tmp_path, again)
         assert again.calls == [("vid123", "w001")]
 
     def test_stored_raw_output_is_never_overwritten(self, tmp_path: Path) -> None:
         self.run(tmp_path, FakeTranscriber())
-        path = raw_path(tmp_path, "vid123", plan_windows(1500)[0])
+        path = raw_path(tmp_path, "vid123", WINDOWS[0])
         before = path.read_bytes()
         self.run(tmp_path, FakeTranscriber())
         assert path.read_bytes() == before
@@ -448,12 +345,12 @@ class TestIngestVideo:
         transcriber = FakeTranscriber(bad_first=2)
         report = self.run(tmp_path, transcriber, max_windows=1)
         assert transcriber.calls == [("vid123", "w000")] * 3
-        assert report.segments == 2
+        assert report.segments == 1
         assert (report.input_tokens, report.output_tokens) == (3000, 300)
 
-    def test_incomplete_output_is_asked_for_again(self, tmp_path: Path) -> None:
-        stops_early = output(passage("00:00", "02:00"))
-        transcriber = FakeTranscriber(bad_first=1, bad_output=stops_early)
+    def test_thin_output_is_asked_for_again(self, tmp_path: Path) -> None:
+        thin = output(WINDOWS[0], telugu=telugu_for(130, chars_per_second=1.0))
+        transcriber = FakeTranscriber(bad_first=1, bad_output=thin)
         self.run(tmp_path, transcriber, max_windows=1)
         assert len(transcriber.calls) == 2
 
@@ -462,7 +359,15 @@ class TestIngestVideo:
         with pytest.raises(WindowParseError):
             self.run(tmp_path, transcriber, max_windows=1)
         assert len(transcriber.calls) == 3
-        assert not raw_path(tmp_path, "vid123", plan_windows(1500)[0]).exists()
+        assert not raw_path(tmp_path, "vid123", WINDOWS[0]).exists()
+
+    def test_a_silent_window_is_done_but_gives_no_passage(self, tmp_path: Path) -> None:
+        silent = output(WINDOWS[0], telugu="[...]", english="[music]")
+        report = self.run(tmp_path, FakeTranscriber(bad_first=1, bad_output=silent))
+        assert (report.windows_missing, report.segments) == (0, 2)
+        again = FakeTranscriber()
+        self.run(tmp_path, again)
+        assert again.calls == []
 
     def test_max_windows_limits_new_calls_only(self, tmp_path: Path) -> None:
         transcriber = FakeTranscriber()
@@ -481,7 +386,7 @@ class TestIngestVideo:
         again = FakeTranscriber()
         report = self.run(tmp_path, again, max_windows=limit)
         assert again.calls == []
-        assert report.segments == 6
+        assert report.segments == 3
         assert segments_path(tmp_path, "vid123").read_bytes() == before
 
     def test_a_run_with_nothing_stored_writes_no_segment_file(self, tmp_path: Path) -> None:
@@ -491,7 +396,7 @@ class TestIngestVideo:
 
     def test_segments_are_labelled_with_what_produced_them(self, tmp_path: Path) -> None:
         self.run(tmp_path, FakeTranscriber(), max_windows=1)
-        newer = TranscriptionSettings(model_id="newer-model", prompt_version="transcribe_v2")
+        newer = TranscriptionSettings(model_id="newer-model", prompt_version="transcribe_v3")
         ingest_video(
             VIDEO,
             settings=newer,
@@ -505,20 +410,20 @@ class TestIngestVideo:
             for s in read_segments(segments_path(tmp_path, "vid123"))
         }
         assert labels == {
-            ("w000", "test-model", "transcribe_v1"),
-            ("w001", "newer-model", "transcribe_v2"),
-            ("w002", "newer-model", "transcribe_v2"),
+            ("w000", "test-model", "transcribe_v2"),
+            ("w001", "newer-model", "transcribe_v3"),
+            ("w002", "newer-model", "transcribe_v3"),
         }
 
     def test_stored_output_for_a_different_clip_is_refused(self, tmp_path: Path) -> None:
         self.run(tmp_path, FakeTranscriber())
-        shorter = TranscriptionSettings(
-            model_id="test-model", prompt_version="transcribe_v1", window_s=600, overlap_s=10
+        other = TranscriptionSettings(
+            model_id="test-model", prompt_version="transcribe_v2", window_s=120, overlap_s=30
         )
         with pytest.raises(IngestError, match="stored output is for the clip"):
             ingest_video(
                 VIDEO,
-                settings=shorter,
+                settings=other,
                 prompt="(prompt)",
                 transcriber=FakeTranscriber(),
                 data_dir=tmp_path,
@@ -541,9 +446,8 @@ class TestIngestVideo:
 
         with pytest.raises(RuntimeError, match="model unavailable"):
             self.run(tmp_path, FailsOnSecond())
-        windows = plan_windows(1500)
-        assert raw_path(tmp_path, "vid123", windows[0]).exists()
-        assert not raw_path(tmp_path, "vid123", windows[1]).exists()
+        assert raw_path(tmp_path, "vid123", WINDOWS[0]).exists()
+        assert not raw_path(tmp_path, "vid123", WINDOWS[1]).exists()
         assert not segments_path(tmp_path, "vid123").exists()
 
 
@@ -552,7 +456,7 @@ class TestManifest:
         Path(__file__).resolve().parents[2] / "packs" / "chaganti-gita-telugu" / "manifest.json"
     )
 
-    def test_lists_the_seventeen_videos_with_ids_and_durations_only(self) -> None:
+    def test_lists_the_seventeen_videos(self) -> None:
         manifest = read_manifest(self.MANIFEST)
         assert len(manifest.videos) == 17
         assert len({video.video_id for video in manifest.videos}) == 17
@@ -561,10 +465,17 @@ class TestManifest:
         }
         assert manifest.video("RqyK89v_ZWo").duration_s == 3581
 
+    def test_uses_short_windows(self) -> None:
+        settings = read_manifest(self.MANIFEST).transcription
+        assert settings.window_s <= 180
+        assert 0 < settings.overlap_s < settings.window_s
+
     def test_prompt_named_by_the_manifest_exists(self) -> None:
         manifest = read_manifest(self.MANIFEST)
         prompt = self.MANIFEST.parent / "prompts" / f"{manifest.transcription.prompt_version}.txt"
-        assert "Never guess" in prompt.read_text(encoding="utf-8")
+        text = prompt.read_text(encoding="utf-8")
+        assert "Never guess" in text
+        assert "Do not\nsummarise" in text or "Do not summarise" in text
 
     def test_unknown_video_is_an_error(self) -> None:
         with pytest.raises(KeyError):
@@ -606,7 +517,7 @@ class FakeClient:
 
 
 class TestVertexTranscriber:
-    WINDOW = plan_windows(1500)[1]
+    WINDOW = plan_windows(300)[1]
 
     @pytest.fixture
     def sleeps(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
@@ -622,8 +533,8 @@ class TestVertexTranscriber:
         clip, text = request["contents"][0].parts
         assert clip.file_data.file_uri == "https://www.youtube.com/watch?v=vid123"
         assert (clip.video_metadata.start_offset, clip.video_metadata.end_offset) == (
-            "570s",
-            "1230s",
+            "110s",
+            "250s",
         )
         assert text.text == "(prompt)"
         assert request["config"].response_mime_type == "application/json"
