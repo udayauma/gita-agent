@@ -112,6 +112,7 @@ def _embed(args: argparse.Namespace) -> int:
     passages, new_passages = build_embeddings(
         [(s.segment_id, s.english) for s in _all_segments(manifest, args.data_dir)],
         task="RETRIEVAL_DOCUMENT",
+        model_id=manifest.retrieval.embedding_model_id,
         embedder=embedder,
         cache_path=embeddings_dir(args.data_dir) / "passages.json",
         parallel=args.parallel,
@@ -119,6 +120,7 @@ def _embed(args: argparse.Namespace) -> int:
     verses, new_verses = build_embeddings(
         [(str(v.ref), v.translation) for v in snapshot.verses],
         task="RETRIEVAL_QUERY",
+        model_id=manifest.retrieval.embedding_model_id,
         embedder=embedder,
         cache_path=embeddings_dir(args.data_dir) / "verses.json",
         parallel=args.parallel,

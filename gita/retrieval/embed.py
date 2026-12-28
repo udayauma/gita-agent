@@ -88,14 +88,28 @@ def normalise(rows: Matrix) -> Matrix:
 
 
 class EmbeddingSet:
-    """Unit vectors for a set of items, in a fixed order, with the IDs they belong to."""
+    """Unit vectors for a set of items, in a fixed order, with the IDs they belong to.
 
-    def __init__(self, ids: Sequence[str], hashes: Sequence[str], vectors: Matrix) -> None:
+    ``model_id`` and ``task`` say what produced the vectors. Vectors from different
+    models or tasks are not comparable, so a cache made by one is never reused by another.
+    """
+
+    def __init__(
+        self,
+        ids: Sequence[str],
+        hashes: Sequence[str],
+        vectors: Matrix,
+        *,
+        model_id: str = "",
+        task: str = "",
+    ) -> None:
         if not (len(ids) == len(hashes) == vectors.shape[0]):
             raise ValueError("ids, hashes and vectors must be the same length")
         self.ids = list(ids)
         self.hashes = list(hashes)
         self.vectors = vectors
+        self.model_id = model_id
+        self.task = task
         self._row = {item_id: row for row, item_id in enumerate(self.ids)}
 
     def __len__(self) -> int:
@@ -120,11 +134,20 @@ class EmbeddingSet:
         if len(self) == 0:
             return self
         shifted = self.vectors - self.vectors.mean(axis=0, keepdims=True)
-        return EmbeddingSet(self.ids, self.hashes, normalise(shifted.astype(np.float32)))
+        return EmbeddingSet(
+            self.ids,
+            self.hashes,
+            normalise(shifted.astype(np.float32)),
+            model_id=self.model_id,
+            task=self.task,
+        )
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
+            "model_id": self.model_id,
+            "task": self.task,
+            "dimensions": int(self.vectors.shape[1]),
             "ids": self.ids,
             "hashes": self.hashes,
             "vectors": [[round(float(x), 6) for x in row] for row in self.vectors],
@@ -134,14 +157,29 @@ class EmbeddingSet:
     @classmethod
     def load(cls, path: Path) -> "EmbeddingSet":
         payload = json.loads(path.read_text(encoding="utf-8"))
-        vectors = np.array(payload["vectors"], dtype=np.float32).reshape(len(payload["ids"]), -1)
-        return cls(payload["ids"], payload["hashes"], vectors)
+        # The width is stored so that an empty set still has a shape.
+        dimensions = int(payload.get("dimensions", DIMENSIONS))
+        vectors = np.array(payload["vectors"], dtype=np.float32).reshape(
+            len(payload["ids"]), dimensions
+        )
+        return cls(
+            payload["ids"],
+            payload["hashes"],
+            vectors,
+            model_id=str(payload.get("model_id", "")),
+            task=str(payload.get("task", "")),
+        )
+
+
+def _key(item_id: str, text: str) -> str:
+    return f"{item_id}\x00{text_hash(text)}"
 
 
 def build_embeddings(
     items: Sequence[tuple[str, str]],
     *,
     task: Task,
+    model_id: str,
     embedder: Embedder,
     cache_path: Path,
     parallel: int = 1,
@@ -149,29 +187,58 @@ def build_embeddings(
     """Embed ``(id, text)`` items, reusing the cache. Returns the set and how many were new.
 
     The result holds exactly the given items in the given order; cached entries for
-    items no longer present are dropped.
+    items no longer present are dropped. A cache made by a different model or task is
+    ignored and rebuilt. If some requests fail, every vector that did arrive is saved
+    before the error is raised, so a retry pays only for what is still missing.
     """
     cached = EmbeddingSet.load(cache_path) if cache_path.exists() else None
-    reusable: dict[str, Matrix] = {}
+    if cached is not None and (cached.model_id, cached.task) != (model_id, task):
+        logger.info("embedding cache was made by a different model or task; rebuilding")
+        cached = None
+    known: dict[str, Matrix] = {}
     if cached is not None:
         for item_id, digest in zip(cached.ids, cached.hashes, strict=True):
-            reusable[f"{item_id}\x00{digest}"] = cached.vector(item_id)
+            known[f"{item_id}\x00{digest}"] = cached.vector(item_id)
 
-    keys = [f"{item_id}\x00{text_hash(text)}" for item_id, text in items]
-    todo = [(key, text) for key, (_, text) in zip(keys, items, strict=True) if key not in reusable]
+    keys = [_key(item_id, text) for item_id, text in items]
+    todo = [(key, text) for key, (_, text) in zip(keys, items, strict=True) if key not in known]
+
+    def attempt(pair: tuple[str, str]) -> tuple[str, list[float] | None]:
+        try:
+            return pair[0], embedder.embed(pair[1], task)
+        except Exception:  # collected below so that finished work is kept
+            logger.warning("an item could not be embedded")
+            return pair[0], None
 
     with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
-        fresh = list(pool.map(lambda pair: embedder.embed(pair[1], task), todo))
-    for (key, _), values in zip(todo, fresh, strict=True):
-        reusable[key] = normalise(np.array([values], dtype=np.float32))[0]
+        outcomes = list(pool.map(attempt, todo))
+    failed = 0
+    for key, values in outcomes:
+        if values is None:
+            failed += 1
+        else:
+            known[key] = normalise(np.array([values], dtype=np.float32))[0]
 
-    if items:
-        vectors: Matrix = np.stack([reusable[key] for key in keys]).astype(np.float32)
-    else:
-        vectors = np.zeros((0, DIMENSIONS), dtype=np.float32)
-    result = EmbeddingSet(
-        [item_id for item_id, _ in items], [key.split("\x00")[1] for key in keys], vectors
+    have = [(item_id, key) for (item_id, _), key in zip(items, keys, strict=True) if key in known]
+    width = next(iter(known.values())).shape[0] if known else DIMENSIONS
+    vectors: Matrix = (
+        np.stack([known[key] for _, key in have]).astype(np.float32)
+        if have
+        else np.zeros((0, width), dtype=np.float32)
     )
-    if todo or cached is None or cached.ids != result.ids:
+    result = EmbeddingSet(
+        [item_id for item_id, _ in have],
+        [key.split("\x00")[1] for _, key in have],
+        vectors,
+        model_id=model_id,
+        task=task,
+    )
+    unchanged = cached is not None and not todo and cached.ids == result.ids
+    if not unchanged:
         result.save(cache_path)
+    if failed:
+        raise EmbeddingError(
+            f"{failed} of {len(todo)} items could not be embedded; "
+            f"the {len(todo) - failed} that succeeded are saved, so run again to finish"
+        )
     return result, len(todo)

@@ -71,10 +71,13 @@ class FakeEmbedder:
 class TestBuildEmbeddings:
     ITEMS = [("a", "first text"), ("b", "second, longer text")]
 
-    def build(self, tmp_path: Path, embedder: FakeEmbedder, items: Any = None) -> Any:
+    def build(
+        self, tmp_path: Path, embedder: Any, items: Any = None, model_id: str = "embed-a"
+    ) -> Any:
         return build_embeddings(
             self.ITEMS if items is None else items,
             task="RETRIEVAL_DOCUMENT",
+            model_id=model_id,
             embedder=embedder,
             cache_path=tmp_path / "emb.json",
         )
@@ -117,11 +120,55 @@ class TestBuildEmbeddings:
         many, _ = build_embeddings(
             self.ITEMS,
             task="RETRIEVAL_DOCUMENT",
+            model_id="embed-a",
             embedder=FakeEmbedder(),
             cache_path=tmp_path / "many" / "emb.json",
             parallel=4,
         )
         assert np.allclose(one.vectors, many.vectors)
+
+    def test_a_different_model_rebuilds_everything(self, tmp_path: Path) -> None:
+        self.build(tmp_path, FakeEmbedder())
+        again = FakeEmbedder()
+        result, new = self.build(tmp_path, again, model_id="embed-b")
+        assert (len(again.calls), new) == (2, 2)
+        assert EmbeddingSet.load(tmp_path / "emb.json").model_id == "embed-b"
+        assert result.model_id == "embed-b"
+
+    def test_a_different_task_rebuilds_everything(self, tmp_path: Path) -> None:
+        self.build(tmp_path, FakeEmbedder())
+        again = FakeEmbedder()
+        build_embeddings(
+            self.ITEMS,
+            task="RETRIEVAL_QUERY",
+            model_id="embed-a",
+            embedder=again,
+            cache_path=tmp_path / "emb.json",
+        )
+        assert len(again.calls) == 2
+        assert EmbeddingSet.load(tmp_path / "emb.json").task == "RETRIEVAL_QUERY"
+
+    def test_an_empty_cache_can_be_loaded_and_built_on(self, tmp_path: Path) -> None:
+        self.build(tmp_path, FakeEmbedder(), [])
+        loaded = EmbeddingSet.load(tmp_path / "emb.json")
+        assert (len(loaded), loaded.vectors.shape) == (0, (0, 768))
+        result, new = self.build(tmp_path, FakeEmbedder())
+        assert (len(result), new) == (2, 2)
+
+    def test_a_failed_request_keeps_the_finished_ones(self, tmp_path: Path) -> None:
+        class FailsOnSecond(FakeEmbedder):
+            def embed(self, text: str, task: Task) -> list[float]:
+                if text.startswith("second"):
+                    raise RuntimeError("busy")
+                return super().embed(text, task)
+
+        with pytest.raises(EmbeddingError, match="1 of 2 items could not be embedded"):
+            self.build(tmp_path, FailsOnSecond())
+        assert EmbeddingSet.load(tmp_path / "emb.json").ids == ["a"]
+        retry = FakeEmbedder()
+        result, new = self.build(tmp_path, retry)
+        assert [text for text, _ in retry.calls] == ["second, longer text"]
+        assert (result.ids, new) == (["a", "b"], 1)
 
     def test_text_hash_changes_with_the_text(self) -> None:
         assert text_hash("a") != text_hash("b")
