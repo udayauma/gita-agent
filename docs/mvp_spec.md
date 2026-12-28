@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft for Udaya's review. Not yet agreed; open questions in §10. |
+| **Status** | Agreed by Udaya 2026-12-27 as the working spec for the MVP. Decisions and the one remaining open question are in §10. |
 | **Owner** | Udaya Pillalamarri |
 | **Version** | MVP 2026-12 (private, one learner) |
 | **Date** | 2026-12-27 |
@@ -53,7 +53,7 @@ touch.
 | Fidelity contract | product §6.2 |
 | Canon source, pin, loader rules (originals only, prefix strip, chapter 13 numbering) | content §2 |
 | Translation for private use: Sivananda, original text | content §2.5, C1 |
-| Lesson sequence as a reviewed file per chapter | content §3 (see §10 Q4) |
+| Lesson sequence as a file per chapter | content §3, with the MVP's limit in §6.4 |
 | Transcription directly from the YouTube URL with Gemini on Vertex AI, in overlapping windows | content §4.3 |
 | Segment record: Telugu, English, timestamps, video ID, verse references | content §4.4 |
 | Retrieval order: verse references first, then similarity with a threshold, then canon-only fallback | content §4.5 |
@@ -70,7 +70,7 @@ touch.
 | Firestore for learners, lessons, deliveries | One state file and one lesson record per day, as objects in a private bucket | One learner. |
 | Three Cloud Run Jobs (ingest, deliver, digest) | One Cloud Run Job (`deliver`) on one daily schedule; ingestion run once from the operator's machine, by the agent on the owner's go-ahead, with the owner spot-checking the result | The series is complete; ingestion is a one-time act. |
 | `links` web service: signed tokens, reactions, unsubscribe pages | None. Feedback is a reply to the email; stopping is disabling the schedule | Tokens and pages exist to protect other learners' data. There are none. |
-| Gmail API with an OAuth app in production status | Gmail SMTP with an app password (see §10 Q2) | No consent screen, no refresh-token expiry. |
+| Gmail API with an OAuth app in production status | Gmail SMTP with an app password (§10 Q2) | No consent screen, no refresh-token expiry. |
 | Weekly ops digest, weekly video poll, Monitoring policies | A failure email from the job, and the existing budget alert | Enough for one operator who is also the learner. |
 | Three service accounts, four secrets | One job service account with read/write on one bucket; one secret (mail password) | |
 | Bhagavatam series as secondary lens | Not ingested in the MVP | The three Gita series (17 videos, 17.5 h) come first. |
@@ -131,7 +131,7 @@ has object versioning turned on.
    fixed line from content §7.5.
 
 The threshold is tuned on hand-checked verses (content §10.2 T5), with a
-smaller sample than September planned (§10 Q5).
+smaller sample than September planned: ten verses (§10 Q5).
 
 ### 6.3 Sending exactly once
 
@@ -141,6 +141,22 @@ finds a record already present for today, it exits. A crash between send
 and write can, rarely, repeat one email on a manual rerun; for one learner
 who is also the operator that is acceptable (technical Appendix B holds
 the stronger mechanism).
+
+### 6.4 How many verses in a day
+
+A lesson covers one verse by default. Verses are grouped only when they
+form a single thought that does not stand apart, for example one sentence
+running across two verses, and a lesson never covers more than **three**.
+The limit is a hard one, checked by the sequence validator; a passage
+longer than three verses is split across days. The model drafts the
+grouping for each chapter, the owner reads chapters 1 and 2 before day
+one, and a chapter the owner has not yet read is sent one verse a day.
+
+### 6.5 Language
+
+Python 3.13 throughout, as in technical spec D21. Rust is of interest to
+the owner as a learning project and is taken up separately, after the MVP
+runs.
 
 ## 7. Requirements
 
@@ -162,6 +178,7 @@ here is not in the MVP.
 | M-11 | Ingestion is idempotent per window: a rerun skips windows already stored. | P0-20 |
 | M-12 | `gita explain <date>` prints a lesson's sources: the Telugu passage, its English, the segment IDs and timestamps. | P0-26 |
 | M-13 | No transcript text exists anywhere in the git repository. | new |
+| M-14 | A lesson covers one to three verses, never more; the sequence validator rejects a larger group. | new (owner, 2026-12-27) |
 
 ## 8. Infrastructure: what exists and what is needed
 
@@ -284,17 +301,29 @@ reality disagrees with it.
 | 6 | Buffer; fixes from reading real lessons |
 | 7 | Schedule on; write-up for the learnings log |
 
-## 10. Open questions
+## 10. Decisions and open questions
+
+Decided by the owner on 2026-12-27:
+
+| # | Question | Decision |
+|---|---|---|
+| Q1 | Does the repository stay public while unlicensed? | Yes. No licence for now; transcripts never enter it. |
+| Q2 | Mail mechanism? | Gmail SMTP with an app password, stored as the one secret. |
+| Q3 | Delivery time? | 07:00 America/New_York. |
+| Q4 | One verse per lesson, or grouped by idea? | Grouped only where verses form one thought, with a hard limit of three per lesson (§6.4, M-14). |
+| Q7 | Language? | Python for the MVP; Rust discussed separately later (§6.5). |
+
+Set by recommendation, to be revisited if the owner prefers otherwise:
+
+| # | Question | Working answer |
+|---|---|---|
+| Q5 | How many verses are hand-checked to tune retrieval? | Ten. |
+
+Still open:
 
 | # | Question | Recommendation | Blocking |
 |---|---|---|---|
-| Q1 | Does the repository stay public while unlicensed? | Owner's call; transcripts never enter it either way | No |
-| Q2 | Mail: Gmail SMTP with an app password, or the Gmail API as designed? | App password; revisit with a second learner | Day 5 |
-| Q3 | Delivery time and timezone? | 07:00 in the owner's timezone | Day 5 |
-| Q4 | Sequence: one verse per lesson, or the reviewed idea-grouping of content §3? | Model-drafted grouping; Udaya reads chapters 1–2 before day one; unreviewed chapters fall back to one verse per lesson | Day 4 |
-| Q5 | How many verses are hand-checked to tune retrieval? | Ten rather than twenty | Day 3 |
 | Q6 | Remove the empty Pinecone index and the two stale secrets? | Yes, after the MVP runs | No |
-| Q7 | Language: Python throughout (technical D21), or Rust or Go for some or all of it? | Python for the MVP; a self-contained piece ported to Rust afterwards as a learning project | Day 1 |
 
 ## 11. How this spec changes
 
