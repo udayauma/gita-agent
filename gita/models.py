@@ -14,13 +14,17 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from functools import total_ordering
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 _VERSE_REF = re.compile(r"^(\d{1,2})\.(\d{1,3})$")
 
 NonEmpty = Annotated[str, Field(min_length=1)]
+
+# How far a transcribed passage can be trusted (content spec 4.4). Low-confidence
+# segments are kept for inspection but never used in a lesson.
+Confidence = Literal["high", "medium", "low"]
 
 
 class Record(BaseModel):
@@ -77,6 +81,7 @@ class Segment(Record):
     telugu: NonEmpty
     english: NonEmpty
     verse_refs: tuple[VerseRef, ...] = ()
+    confidence: Confidence
     model_id: NonEmpty
     prompt_version: NonEmpty
     transcript_version: NonEmpty
@@ -91,6 +96,11 @@ class Segment(Record):
     def link(self) -> str:
         """A link that opens the video at the moment this passage begins (M-6)."""
         return f"https://www.youtube.com/watch?v={self.video_id}&t={int(self.start_s)}s"
+
+    @property
+    def usable_in_lessons(self) -> bool:
+        """Low-confidence passages never reach a lesson (content spec 4.4, M-7)."""
+        return self.confidence != "low"
 
 
 class SequenceEntry(Record):

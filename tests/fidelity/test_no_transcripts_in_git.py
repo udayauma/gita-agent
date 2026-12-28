@@ -25,20 +25,44 @@ def git(*args: str) -> str:
 
 
 def tracked_files() -> list[str]:
-    return [line for line in git("ls-files").splitlines() if line]
+    # -z gives raw NUL-separated paths. Without it git wraps non-ASCII names
+    # (a Telugu filename, say) in quotes and escapes them, hiding them from the checks.
+    return [path for path in git("ls-files", "-z").split("\0") if path]
+
+
+def under_data(paths: list[str]) -> list[str]:
+    return [path for path in paths if path.startswith("data/")]
+
+
+def segment_or_embedding_files(paths: list[str]) -> list[str]:
+    return [path for path in paths if path.lower().endswith(FORBIDDEN_SUFFIXES)]
 
 
 def test_nothing_under_data_is_tracked() -> None:
-    offenders = [path for path in tracked_files() if path.startswith("data/")]
-    assert offenders == []
+    assert under_data(tracked_files()) == []
 
 
 def test_no_segment_or_embedding_files_are_tracked() -> None:
-    offenders = [path for path in tracked_files() if path.endswith(FORBIDDEN_SUFFIXES)]
-    assert offenders == []
+    assert segment_or_embedding_files(tracked_files()) == []
+
+
+def test_checks_catch_non_ascii_and_uppercase_names() -> None:
+    paths = ["data/తెలుగు.jsonl", "packs/గీత.JSONL", "notes/embeddings.NPY", "gita/models.py"]
+    assert under_data(paths) == ["data/తెలుగు.jsonl"]
+    assert segment_or_embedding_files(paths) == [
+        "data/తెలుగు.jsonl",
+        "packs/గీత.JSONL",
+        "notes/embeddings.NPY",
+    ]
+
+
+def test_tracked_file_listing_is_not_quoted() -> None:
+    assert all(not path.startswith('"') for path in tracked_files())
 
 
 def test_data_folder_is_ignored_by_git() -> None:
-    probe = "data/segments/probe.jsonl"
-    result = subprocess.run(["git", "check-ignore", "--quiet", probe], cwd=REPO_ROOT, check=False)
-    assert result.returncode == 0, "data/ must be git-ignored"
+    for probe in ("data/segments/probe.jsonl", "data/segments/తెలుగు.jsonl"):
+        result = subprocess.run(
+            ["git", "check-ignore", "--quiet", probe], cwd=REPO_ROOT, check=False
+        )
+        assert result.returncode == 0, "data/ must be git-ignored"

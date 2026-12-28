@@ -42,6 +42,7 @@ def make_segment(**overrides: object) -> Segment:
         "telugu": "(invented telugu passage)",
         "english": "(invented english passage)",
         "verse_refs": (ref("2.47"),),
+        "confidence": "high",
         "model_id": "test-model",
         "prompt_version": "transcribe_v1",
         "transcript_version": "2026-12-27",
@@ -126,7 +127,25 @@ class TestSegment:
 
     def test_unknown_fields_are_rejected(self) -> None:
         with pytest.raises(ValidationError):
-            make_segment(confidence=0.9)
+            make_segment(speaker="someone")
+
+    def test_confidence_grade_is_required_and_bounded(self) -> None:
+        fields = make_segment().model_dump()
+        del fields["confidence"]
+        with pytest.raises(ValidationError):
+            Segment.model_validate(fields)
+        with pytest.raises(ValidationError):
+            make_segment(confidence="certain")
+
+    @pytest.mark.parametrize(
+        ("grade", "usable"), [("high", True), ("medium", True), ("low", False)]
+    )
+    def test_low_confidence_segments_are_not_usable_in_lessons(
+        self, grade: str, usable: bool
+    ) -> None:
+        segment = make_segment(confidence=grade)
+        assert segment.usable_in_lessons is usable
+        assert Segment.model_validate_json(segment.model_dump_json()).confidence == grade
 
     def test_round_trips_through_json(self) -> None:
         segment = make_segment()
