@@ -19,7 +19,8 @@ from typing import Any
 from pydantic import Field
 
 from gita.canon.chapters import CHAPTERS, TOTAL_VERSES
-from gita.canon.source import CANON_COMMIT, write_atomically
+from gita.canon.source import CANON_COMMIT
+from gita.files import write_atomically
 from gita.models import Record, Verse, VerseRef
 
 DEFAULT_TRANSLATOR = "Swami Sivananda"

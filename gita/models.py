@@ -82,7 +82,9 @@ class Segment(Record):
     telugu: NonEmpty
     english: NonEmpty
     verse_refs: tuple[VerseRef, ...] = ()
+    other_refs: tuple[str, ...] = ()
     confidence: Confidence
+    confidence_reason: str = ""
     model_id: NonEmpty
     prompt_version: NonEmpty
     transcript_version: NonEmpty

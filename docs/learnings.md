@@ -547,6 +547,46 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-28 · The first real transcription run
+
+### A probe that passes is one sample
+
+- **Observation.** A one-window probe of the September model came back
+  clean: seven passages, confidence "high". The full six-window run on
+  the same model then produced, in one go: a window that stopped after
+  two minutes of an eleven-minute clip, a window with suspiciously even
+  ninety-second timestamps that ended two minutes short, a window whose
+  JSON would not parse, and end times past the end of the clip. Every
+  one of them reported confidence "high".
+- **Lesson.** A model's report of its own confidence says nothing about
+  whether it finished. Completeness has to be checked from outside: does
+  the output account for the whole clip, with no holes. That check, not
+  the model's grade, is what stops a silent gap in the teacher's words.
+- **Lesson.** Save only output that passed the checks. The pipeline
+  treats a saved window as done forever; saving first and validating
+  later would have made the bad windows permanent.
+- **Lesson.** Each real failure became a named test case ("three
+  passages covering two minutes", "an 11:00 end on a 10:30 clip"). The
+  unit tests written before the run were all green and none of them
+  described what actually went wrong.
+- **Evidence.** `tests/unit/test_ingest.py`, `gita/ingest/parse.py`.
+
+### Re-verify the model, do not inherit it
+
+- **Observation.** The spec named the model proven in September. Three
+  months on, a newer one in the same family handled the window the old
+  one abandoned: full coverage, twelve passages with uneven, plausible
+  timestamps, and a sixth of the hidden reasoning tokens. Same clip,
+  same prompt, same settings.
+- **Lesson.** A model ID in a spec is a snapshot. Listing what is
+  available and running the hard case on two candidates took five
+  minutes and decided more about quality than any prompt change would
+  have. This is the "evals must track the model" lesson from day one,
+  met in practice.
+- **Evidence.** `packs/chaganti-gita-telugu/manifest.json`.
+
+---
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less

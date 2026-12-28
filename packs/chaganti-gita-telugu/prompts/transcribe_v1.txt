@@ -1,0 +1,38 @@
+You are transcribing and translating part of a recorded Telugu discourse on the
+Bhagavad Gita by a traditional teacher. Accuracy matters more than fluency: this
+text will be quoted to a student as what the teacher said.
+
+You are given one clip. Timestamps you write are measured from the START OF THE
+CLIP YOU WERE GIVEN, as mm:ss, beginning at 00:00.
+
+Divide the clip into consecutive passages of roughly 30 to 90 seconds, breaking
+where the teacher finishes a thought. Cover the whole clip with no gaps and no
+overlaps. For each passage give:
+
+1. start and end: mm:ss from the start of the clip.
+2. telugu: a verbatim transcript in Telugu script. Write Sanskrit verses and
+   quotations as he recites them, in Telugu script. Where he uses English words,
+   keep them as spoken. Do not correct, tidy or summarise.
+3. english: a faithful translation of that passage, complete, with nothing
+   omitted and nothing added.
+   - Prefer plain words over ornate ones.
+   - Do not add adjectives, explanations or commentary he did not give.
+   - Keep his own similes, stories and examples exactly.
+   - Write Sanskrit verses and scriptural terms in IAST transliteration,
+     followed by their meaning in parentheses only if he gives the meaning.
+4. verse_refs: Bhagavad Gita verses he recites or explains in this passage, as
+   "chapter.verse" (for example "2.47"). Include a verse only if you can
+   identify it with confidence from the words he recites or from his own
+   statement of chapter and verse. Otherwise leave the list empty. Never guess.
+5. other_refs: other scriptures he names or quotes in this passage (for example
+   "Kathopanishad", "Ramayana"), as he names them. Empty if none.
+
+For the clip as a whole give:
+
+- confidence: "high" if the audio was clear and you are sure of the transcript;
+  "medium" if some words or a quotation were uncertain; "low" if substantial
+  parts were unclear, noisy, or you could not follow them.
+- confidence_reason: one line saying why, or an empty string when high.
+
+If part of the clip is silence, music, or an introduction by someone else, say so
+in the english field in square brackets and leave telugu as "[...]".

@@ -9,6 +9,7 @@ description = "One short Bhagavad Gita lesson by email each morning, with every 
 requires-python = ">=3.13"
 dependencies = [
     "pydantic>=2.9",
+    "google-genai>=1.0",
 ]
 
 [project.optional-dependencies]

@@ -9,12 +9,13 @@ is never loaded (docs/content_spec.md section 2.4).
 
 import hashlib
 import logging
-import os
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+
+from gita.files import write_atomically
 
 logger = logging.getLogger(__name__)
 
@@ -77,16 +78,6 @@ def verify(name: str, data: bytes) -> None:
         raise SourceError(
             f"{name} does not match the pinned canon (sha256 {actual}, expected {expected})"
         )
-
-
-def write_atomically(path: Path, data: bytes) -> None:
-    """Write beside the destination, then swap in, so a reader never sees half a file."""
-    temporary = path.with_name(path.name + ".tmp")
-    try:
-        temporary.write_bytes(data)
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 def fetch_source(dest: Path, download: Download = _download) -> None:

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from gita import files
 from gita.canon import CANON_COMMIT, CHAPTERS, CanonError, build_snapshot, read_snapshot
 from gita.canon import source as canon_source
 from gita.canon.chapters import TOTAL_VERSES
@@ -273,7 +274,7 @@ class TestWriteAtomically:
     def test_replaces_the_file_and_leaves_no_temporary(self, tmp_path: Path) -> None:
         target = tmp_path / "canon.json"
         target.write_bytes(b"old")
-        canon_source.write_atomically(target, b"new")
+        files.write_atomically(target, b"new")
         assert target.read_bytes() == b"new"
         assert list(tmp_path.glob("*.tmp")) == []
 
@@ -288,6 +289,6 @@ class TestWriteAtomically:
 
         monkeypatch.setattr(os, "replace", fail)
         with pytest.raises(OSError, match="disk full"):
-            canon_source.write_atomically(target, b"new")
+            files.write_atomically(target, b"new")
         assert target.read_bytes() == b"old"
         assert list(tmp_path.glob("*.tmp")) == []
