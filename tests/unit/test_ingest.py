@@ -334,6 +334,22 @@ class TestStitch:
         second = self.segments(self.WINDOWS[1], (570, 600), (600, 1230))
         assert self.spans(stitch([first, second])) == [(0.0, 600.0), (600.0, 1230.0)]
 
+    def test_short_passages_within_a_window_are_kept(self) -> None:
+        # The reviewer's case: 0-57 then 57-60 in one short clip; the tail must survive.
+        (window,) = plan_windows(60)
+        only = self.segments(window, (0, 57), (57, 60))
+        assert self.spans(stitch([only])) == [(0.0, 57.0), (57.0, 60.0)]
+
+    def test_short_passages_after_a_boundary_are_kept(self) -> None:
+        first = self.segments(self.WINDOWS[0], (0, 580), (580, 630))
+        second = self.segments(self.WINDOWS[1], (570, 628), (628, 632), (632, 1230))
+        assert self.spans(stitch([first, second])) == [
+            (0.0, 580.0),
+            (580.0, 630.0),
+            (628.0, 632.0),
+            (632.0, 1230.0),
+        ]
+
     def test_order_of_windows_given_does_not_matter(self) -> None:
         first = self.segments(self.WINDOWS[0], (0, 580), (580, 630))
         second = self.segments(self.WINDOWS[1], (570, 620), (620, 1230))

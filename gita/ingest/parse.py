@@ -160,26 +160,23 @@ def parse_window(
     return segments
 
 
-# When joining two windows, a passage from the later one is kept if it runs at least
-# this far past what the earlier one already covered.
-STITCH_TOLERANCE_S = 5.0
-
-
 def stitch(per_window: list[tuple[Window, list[Segment]]]) -> list[Segment]:
     """Join the windows of one video so that no speech is lost at a boundary.
 
-    Each window keeps the passages that start inside its core. The next window then
-    contributes every passage that reaches past the end of what has been kept so far.
-    Because each window accounts for its whole clip, this leaves no hole; at worst one
-    passage at a boundary repeats part of its neighbour.
+    Each window keeps the passages that start inside its core, except those that an
+    earlier window has already covered in full. Passages are only ever dropped for
+    being covered by a *previous* window; consecutive passages from the same window
+    are all kept, however short. Because each window accounts for its whole clip, this
+    leaves no hole; at worst a passage at a boundary repeats part of its neighbour.
     """
     kept: list[Segment] = []
     covered_until = 0.0
     for window, segments in sorted(per_window, key=lambda pair: pair[0].index):
+        covered_by_earlier_windows = covered_until
         for segment in sorted(segments, key=lambda item: item.start_s):
             if segment.start_s >= window.core_end_s:
                 continue
-            if kept and segment.end_s <= covered_until + STITCH_TOLERANCE_S:
+            if segment.end_s <= covered_by_earlier_windows:
                 continue
             kept.append(segment)
             covered_until = max(covered_until, segment.end_s)
