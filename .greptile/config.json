@@ -25,7 +25,7 @@
     },
     {
       "id": "no-transcripts-in-git",
-      "rule": "No teacher transcript or translation text may be committed (mvp_spec M-13). Flag any added file under `data/`, any committed segment or embedding file, and any test fixture containing real transcript text. Fixtures must be short synthetic passages clearly marked as invented. Pack manifests may contain playlist and video IDs and titles only.",
+      "rule": "No teacher transcript or translation text may be committed (mvp_spec M-13). Flag any added file under `data/`, any committed segment or embedding file, and any test fixture containing real transcript text. Fixtures must be short synthetic passages clearly marked as invented. Pack manifests may contain identifiers (pack, source, playlist and video IDs), video titles and durations, the teacher's name, and transcription settings such as the model ID, prompt version and window sizes; they must never contain transcript or translation text.",
       "severity": "high"
     },
     {
