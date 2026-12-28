@@ -136,11 +136,19 @@ smaller sample than September planned: ten verses (§10 Q5).
 ### 6.3 Sending exactly once
 
 The lesson record for a date is created only if absent. The job composes,
-validates, sends, then writes the record and advances the state. If a run
-finds a record already present for today, it exits. A crash between send
-and write can, rarely, repeat one email on a manual rerun; for one learner
-who is also the operator that is acceptable (technical Appendix B holds
-the stronger mechanism).
+validates, sends, then writes the record and advances the state.
+
+The lesson records are the truth about what was sent; the state file is a
+convenience derived from them. Every run begins by reconciling the two:
+if the newest lesson record's lesson number is at or beyond the state's
+next lesson, the state is repaired to one past it before anything else
+happens. So a run that wrote the record but failed to advance the state
+cannot cause the same lesson to be sent again the next day (M-2).
+
+After reconciling, if a record already exists for today, the run exits.
+A crash between the send and the record write can, rarely, repeat one
+email on a manual rerun; for one learner who is also the operator that is
+acceptable (technical Appendix B holds the stronger mechanism).
 
 ### 6.4 How many verses in a day
 

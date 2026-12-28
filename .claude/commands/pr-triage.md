@@ -27,8 +27,11 @@ Greptile posts as `greptileai` and typically takes ~3 minutes. Check both signal
 
 ```
 gh pr checks --json name,state,link
-gh pr view --json comments --jq '.comments[] | select(.author.login | test("greptile"; "i")) | {createdAt, body}'
+gh pr view --json headRefOid,comments --jq '{head: .headRefOid, greptile: [.comments[] | select(.author.login | test("greptile"; "i")) | {createdAt, updatedAt, body}]}'
 ```
+
+The summary comment names the commit it covered ("Last reviewed commit") and a count
+("Reviews (N)"). Note both, and the PR's current head commit.
 
 Read the state:
 
@@ -38,8 +41,12 @@ Read the state:
 - **Comment present with 👀** → still analyzing. Report "in progress" and stop.
 - **Comment present with 😕** → the review failed. Report that, and tell the user they
   can retry by commenting `@greptileai` on the PR themselves.
-- **Comment present with 👍, or a completed status check** → review landed. Continue to
-  step 2.
+- **Comment present with 👍, or a completed status check** → a review has landed.
+  Continue to step 2 only if it is the review you are waiting for: on a first review,
+  any landed review counts; after a re-review request, the summary's "Last reviewed
+  commit" must be the PR's current head (or its `updatedAt` must be later than the
+  request comment and "Reviews (N)" must have increased). Otherwise report "re-review
+  in progress" and stop.
 
 **Re-reviews are edits, not new comments.** After an `@greptileai` request, Greptile
 edits its original summary comment in place: `updatedAt` moves, "Reviews (N)" increments,
