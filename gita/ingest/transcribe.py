@@ -67,13 +67,15 @@ def video_url(video_id: str) -> str:
 RETRY_WAIT_S = 10
 
 
-def vertex_client(project: str, location: str = "global") -> genai.Client:
+def vertex_client(
+    project: str, location: str = "global", timeout_ms: int = TIMEOUT_MS
+) -> genai.Client:
     """A client authenticated by Application Default Credentials, with a request timeout."""
     return genai.Client(
         vertexai=True,
         project=project,
         location=location,
-        http_options=types.HttpOptions(timeout=TIMEOUT_MS),
+        http_options=types.HttpOptions(timeout=timeout_ms),
     )
 
 

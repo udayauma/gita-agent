@@ -82,7 +82,7 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         [invented_segment(1, "2.47"), invented_segment(2)],
         tmp_path / "segments" / f"{FIRST_VIDEO}.jsonl",
     )
-    monkeypatch.setattr(cli, "vertex_client", lambda project: object())
+    monkeypatch.setattr(cli, "vertex_client", lambda project, **kwargs: object())
     monkeypatch.setattr(cli, "VertexEmbedder", FakeEmbedder)
     FakeEmbedder.calls = 0
     return tmp_path
@@ -141,8 +141,10 @@ class FakeGenerator:
 
     def generate(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         type(self).calls += 1
+        if "lessons" in schema["properties"]:
+            return {"lessons": [{"first": 1, "last": 2, "skip": False, "note": "invented note"}]}
         if "paraphrase" in schema["properties"]:
-            return {"paraphrase": "He says an invented thing. " * 20, "usable": True}
+            return {"paraphrase": "He says an invented thing. " * 25, "usable": True}
         return {
             "what_it_means": "The verse says an invented thing. He adds a point.",
             "question": "What do you notice?",
@@ -215,3 +217,74 @@ def test_lesson_preview_of_consecutive_verses(
     ]
     assert main(args) == 0
     assert "Verses 47 to 48 of 72." in capsys.readouterr().out
+
+
+@pytest.fixture
+def talk_workspace(preview_workspace: Path, tmp_path: Path) -> tuple[Path, Path]:
+    """The preview workspace plus a writable copy of the pack, so nothing real is touched."""
+    pack = tmp_path / "pack"
+    (pack / "prompts").mkdir(parents=True)
+    (pack / "manifest.json").write_text((PACK_DIR / "manifest.json").read_text())
+    for prompt in (PACK_DIR / "prompts").glob("*.txt"):
+        (pack / "prompts" / prompt.name).write_text(prompt.read_text(encoding="utf-8"))
+    return preview_workspace, pack
+
+
+def run_cli(workspace: Path, pack: Path, *args: str) -> int:
+    return main(["--data-dir", str(workspace), *args, "--pack-dir", str(pack), "--project", "p"])
+
+
+def test_sequence_draft_writes_ids_and_notes_only_and_reuses_its_work(
+    talk_workspace: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack = talk_workspace
+    capsys.readouterr()
+    assert run_cli(workspace, pack, "sequence", "draft") == 0
+    assert "1 lessons from 1 talks (1 drafted)" in capsys.readouterr().out
+    written = (pack / "talk_sequence.json").read_text(encoding="utf-8")
+    assert "invented note" in written
+    assert "invented passage" not in written and "invented telugu" not in written
+
+    before = FakeGenerator.calls
+    assert run_cli(workspace, pack, "sequence", "draft") == 0
+    assert FakeGenerator.calls == before
+    assert "(0 drafted)" in capsys.readouterr().out
+
+
+def test_sequence_draft_needs_a_project(
+    talk_workspace: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack = talk_workspace
+    monkeypatch.delenv("GCP_PROJECT_ID", raising=False)
+    args = ["--data-dir", str(workspace), "sequence", "draft", "--pack-dir", str(pack)]
+    assert main(args) == 2
+    assert "set --project or GCP_PROJECT_ID" in capsys.readouterr().out
+
+
+def test_lesson_talk_prints_his_passage_then_the_verse_and_writes_nothing(
+    talk_workspace: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack = talk_workspace
+    run_cli(workspace, pack, "sequence", "draft")
+    capsys.readouterr()
+    before = files_under(workspace) | files_under(pack)
+    assert run_cli(workspace, pack, "lesson", "talk", "1") == 0
+    out = capsys.readouterr().out
+    assert "Lesson 1 of 1." in out
+    assert out.index("FROM CHAGANTI GARU") < out.index("THE VERSE HE REFERS TO")
+    assert "Bhagavad Gita 2.47" in out
+    assert files_under(workspace) | files_under(pack) == before
+
+
+def test_lesson_talk_refuses_a_number_outside_the_sequence(
+    talk_workspace: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack = talk_workspace
+    run_cli(workspace, pack, "sequence", "draft")
+    capsys.readouterr()
+    before = FakeGenerator.calls
+    assert run_cli(workspace, pack, "lesson", "talk", "5") == 2
+    assert "lesson numbers run from 1 to 1" in capsys.readouterr().out
+    assert FakeGenerator.calls == before

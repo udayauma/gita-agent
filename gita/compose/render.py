@@ -32,6 +32,32 @@ def where_we_are(record: LessonRecord) -> str:
     )
 
 
+RELATED_LABEL = "A verse on the same theme (chosen by the system; he does not name it here)"
+
+
+def where_in_the_talk(
+    record: LessonRecord, video_titles: Mapping[str, str], total_lessons: int | None
+) -> str:
+    """Position for a talk-led lesson: which talk, which minutes, which lesson."""
+    assert record.teacher is not None
+    title = video_titles.get(record.teacher.video_id, record.teacher.video_id)
+    place = f"Lesson {record.lesson_no}"
+    if total_lessons:
+        place += f" of {total_lessons}"
+    span = f"from {mmss(record.teacher.start_s)}"
+    if record.teacher.end_s is not None:
+        span += f" to {mmss(record.teacher.end_s)}"
+    return f"{place}. {title}, {span}."
+
+
+def verse_label(record: LessonRecord) -> str:
+    if record.verse_source == "related":
+        return RELATED_LABEL
+    if record.verse_source == "cited":
+        return "The verse he refers to" if len(record.verses) == 1 else "The verses he refers to"
+    return "The verse"
+
+
 def canon_only_line(honorific: str) -> str:
     return (
         f"{honorific}'s recordings do not take up this verse directly, so today's "
@@ -40,43 +66,86 @@ def canon_only_line(honorific: str) -> str:
 
 
 def subject(record: LessonRecord) -> str:
+    if record.verse_source != "subject":
+        shown = ", ".join(str(verse.ref) for verse in record.verses)
+        return f"Gita lesson {record.lesson_no}" + (f": {shown}" if shown else "")
     first, last = record.verses[0].ref, record.verses[-1].ref
     span = str(first) if first == last else f"{first} to {last.verse}"
     return f"Gita {span}"
 
 
-def _sections(
-    record: LessonRecord, honorific: str, teacher_name: str, video_titles: Mapping[str, str]
-) -> list[tuple[str, list[str]]]:
-    verse_lines: list[str] = []
+def _verse_lines(record: LessonRecord, numbered: bool) -> list[str]:
+    lines: list[str] = []
     for verse in record.verses:
+        if numbered:
+            lines.append(f"Bhagavad Gita {verse.ref}")
         # Canon text is shown exactly as stored: no trimming, no tidying (M-5).
-        verse_lines += [verse.sanskrit, verse.transliteration, verse.translation]
-    sections: list[tuple[str, list[str]]] = [
-        ("Where we are", [where_we_are(record)]),
-        ("The verse", verse_lines),
-        (f"What it means {GENERATED_MARKER}", [record.what_it_means]),
-    ]
-    if record.teacher is None:
-        sections.append((f"From {honorific}", [canon_only_line(honorific)]))
-    else:
-        sections.append((f"From {honorific}", [record.teacher.paraphrase]))
-    sections.append((f"A question to carry {GENERATED_MARKER}", [record.question]))
+        lines += [verse.sanskrit, verse.transliteration, verse.translation]
+    if record.also_cited:
+        others = ", ".join(str(ref) for ref in record.also_cited)
+        lines.append(f"He also refers to {others} in this stretch.")
+    return lines
 
-    first, last = record.verses[0].ref, record.verses[-1].ref
-    span = str(first) if first == last else f"{first} to {last.verse}"
-    footer = [
-        f"Verse and translation: Bhagavad Gita {span}, translated by "
-        f"{record.verses[0].translator} ({CANON_SOURCE}, version "
-        f"{record.provenance.canon_commit[:7]})."
-    ]
+
+def _footer(record: LessonRecord, teacher_name: str, video_titles: Mapping[str, str]) -> list[str]:
+    footer: list[str] = []
+    if record.verses:
+        refs = [verse.ref for verse in record.verses]
+        consecutive = all(
+            b.chapter == a.chapter and b.verse == a.verse + 1
+            for a, b in zip(refs, refs[1:], strict=False)
+        )
+        if len(refs) == 1:
+            span = str(refs[0])
+        elif consecutive:
+            span = f"{refs[0]} to {refs[-1].verse}"
+        else:
+            span = ", ".join(str(ref) for ref in refs)
+        footer.append(
+            f"Verse and translation: Bhagavad Gita {span}, translated by "
+            f"{record.verses[0].translator} ({CANON_SOURCE}, version "
+            f"{record.provenance.canon_commit[:7]})."
+        )
     if record.teacher is not None:
         title = video_titles.get(record.teacher.video_id, record.teacher.video_id)
         footer.append(
             f'Passage: {teacher_name}, "{title}", from {mmss(record.teacher.start_s)}. '
             f"Listen: {record.teacher.link}"
         )
-    sections.append(("", footer))
+    return footer
+
+
+def _sections(
+    record: LessonRecord,
+    honorific: str,
+    teacher_name: str,
+    video_titles: Mapping[str, str],
+    total_lessons: int | None = None,
+) -> list[tuple[str, list[str]]]:
+    sections: list[tuple[str, list[str]]]
+    if record.verse_source == "subject":
+        # Verse-led: the verse first, then what he says about it if anything.
+        sections = [
+            ("Where we are", [where_we_are(record)]),
+            ("The verse", _verse_lines(record, numbered=False)),
+            (f"What it means {GENERATED_MARKER}", [record.what_it_means]),
+        ]
+        if record.teacher is None:
+            sections.append((f"From {honorific}", [canon_only_line(honorific)]))
+        else:
+            sections.append((f"From {honorific}", [record.teacher.paraphrase]))
+    else:
+        # Talk-led: his passage first, then the verse if one is shown (mvp_spec 6.7).
+        assert record.teacher is not None
+        sections = [
+            ("Where we are", [where_in_the_talk(record, video_titles, total_lessons)]),
+            (f"From {honorific}", [record.teacher.paraphrase]),
+        ]
+        if record.verses:
+            sections.append((verse_label(record), _verse_lines(record, numbered=True)))
+            sections.append((f"What it means {GENERATED_MARKER}", [record.what_it_means]))
+    sections.append((f"A question to carry {GENERATED_MARKER}", [record.question]))
+    sections.append(("", _footer(record, teacher_name, video_titles)))
     return sections
 
 
@@ -86,9 +155,10 @@ def render_text(
     honorific: str,
     teacher_name: str,
     video_titles: Mapping[str, str],
+    total_lessons: int | None = None,
 ) -> str:
     blocks: list[str] = []
-    for label, lines in _sections(record, honorific, teacher_name, video_titles):
+    for label, lines in _sections(record, honorific, teacher_name, video_titles, total_lessons):
         body = "\n\n".join(lines)
         blocks.append(f"{label.upper()}\n\n{body}" if label else "-" * 40 + f"\n{body}")
     return "\n\n\n".join(blocks) + "\n"
@@ -100,12 +170,13 @@ def render_html(
     honorific: str,
     teacher_name: str,
     video_titles: Mapping[str, str],
+    total_lessons: int | None = None,
 ) -> str:
     parts = [
         '<div style="max-width:36em;margin:0 auto;font-family:Georgia,serif;'
         'font-size:17px;line-height:1.55;color:#222">'
     ]
-    for label, lines in _sections(record, honorific, teacher_name, video_titles):
+    for label, lines in _sections(record, honorific, teacher_name, video_titles, total_lessons):
         if label:
             parts.append(
                 '<h2 style="font-size:13px;letter-spacing:.06em;text-transform:uppercase;'

@@ -1,0 +1,246 @@
+"""Talk-led lessons: his passage first, then the verse. All text is invented."""
+
+from typing import Any
+
+import numpy as np
+import pytest
+
+from gita.compose.lesson import ComposeError
+from gita.compose.render import RELATED_LABEL, subject
+from gita.compose.talk import VERSES_SHOWN, choose_cited
+from gita.compose.validate import check_paraphrase, check_question
+from gita.models import LessonRecord, VerseRef
+from gita.retrieval.embed import EmbeddingSet, normalise
+from gita.retrieval.match import Corpus, related_verse
+from tests.support.lessons import (
+    GOOD_MEANING,
+    GOOD_QUESTION,
+    GOOD_STRETCH,
+    ScriptedGenerator,
+    as_html,
+    as_text,
+    compose_talk,
+    generated,
+    paraphrase,
+    segment,
+    stretch,
+)
+
+
+def question_only(question: str = GOOD_QUESTION) -> dict[str, Any]:
+    return {"what_it_means": "", "question": question}
+
+
+def composed(*args: Any, **kwargs: Any) -> LessonRecord:
+    record = compose_talk(*args, **kwargs)
+    assert record is not None
+    return record
+
+
+class TestChooseCited:
+    def test_order_he_first_names_them(self) -> None:
+        shown, rest = choose_cited(stretch(("2.11",), ("18.66", "2.11"), ("1.42",)))
+        assert [str(r) for r in shown] == ["2.11", "18.66", "1.42"]
+        assert rest == []
+
+    def test_many_verses_keeps_the_ones_he_dwells_on(self) -> None:
+        segments = stretch(("12.7", "12.8", "12.9"), ("12.9", "12.10", "12.13"), ("12.13", "12.9"))
+        shown, rest = choose_cited(segments)
+        assert len(shown) == VERSES_SHOWN
+        assert [str(r) for r in shown] == ["12.7", "12.9", "12.13"]
+        assert [str(r) for r in rest] == ["12.8", "12.10"]
+
+    def test_no_verses(self) -> None:
+        assert choose_cited(stretch((), ())) == ([], [])
+
+
+class TestComposeTalkLesson:
+    def test_stretch_with_a_verse_he_names(self) -> None:
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), generated())
+        record = composed(generator, stretch((), ("2.47",)))
+        assert record.verse_source == "cited"
+        assert [str(v.ref) for v in record.verses] == ["2.47"]
+        assert record.what_it_means == GOOD_MEANING
+        assert record.teacher is not None
+        assert record.teacher.paraphrase == GOOD_STRETCH
+        assert record.teacher.segment_ids == ("vid123:w000:00000", "vid123:w001:00120")
+        assert (record.teacher.start_s, record.teacher.end_s) == (0.0, 260.0)
+        assert record.teacher.link.endswith("t=0s")
+        assert record.canon_only is False
+
+    def test_the_condensation_sees_every_clip_and_nothing_about_verses(self) -> None:
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), generated())
+        compose_talk(generator, stretch((), ("2.47",)))
+        condense_prompt, compose_prompt = generator.prompts
+        assert condense_prompt.count("(invented passage") == 2
+        assert "Invented translation" not in condense_prompt
+        assert "Invented translation of 2.47" in compose_prompt
+        assert GOOD_STRETCH in compose_prompt
+
+    def test_no_verse_named_and_none_close_gives_passage_and_question_only(self) -> None:
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only())
+        record = composed(generator)
+        assert (record.verses, record.verse_source, record.what_it_means) == ((), "none", "")
+        assert record.question == GOOD_QUESTION
+        assert generator.prompts[1].startswith("ASK ABOUT:")
+
+    def test_no_verse_named_but_one_close_in_meaning_is_marked_related(self) -> None:
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), generated())
+        record = composed(generator, related="6.30")
+        assert record.verse_source == "related"
+        assert [str(v.ref) for v in record.verses] == ["6.30"]
+        assert record.also_cited == ()
+
+    def test_a_named_verse_is_never_replaced_by_a_suggestion(self) -> None:
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), generated())
+        record = composed(generator, stretch(("2.47",)), related="6.30")
+        assert (record.verse_source, [str(v.ref) for v in record.verses]) == ("cited", ["2.47"])
+
+    def test_extra_verses_are_listed_not_shown(self) -> None:
+        segments = stretch(("12.7", "12.8", "12.9"), ("12.9", "12.10", "12.13"), ("12.13",))
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), generated())
+        record = composed(generator, segments)
+        assert [str(v.ref) for v in record.verses] == ["12.7", "12.9", "12.13"]
+        assert [str(r) for r in record.also_cited] == ["12.8", "12.10"]
+
+    def test_a_stretch_with_no_teaching_is_skipped(self) -> None:
+        generator = ScriptedGenerator(paraphrase(usable=False))
+        assert compose_talk(generator, stretch(("12.7",))) is None
+        assert len(generator.prompts) == 1
+
+    def test_a_condensation_that_never_validates_is_skipped(self) -> None:
+        short = paraphrase("Too short.")
+        assert compose_talk(ScriptedGenerator(short, short, short)) is None
+
+    def test_a_condensation_retry_is_told_what_was_wrong(self) -> None:
+        generator = ScriptedGenerator(
+            paraphrase("Too short."), paraphrase(GOOD_STRETCH), question_only()
+        )
+        composed(generator)
+        assert "the teacher passage is 2 words, not 110 to 330" in generator.prompts[1]
+
+    def test_low_confidence_clips_are_left_out(self) -> None:
+        segments = [segment("a", start_s=0), segment("b", confidence="low", start_s=120)]
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only())
+        record = composed(generator, segments)
+        assert record.teacher is not None
+        assert record.teacher.segment_ids == ("a",)
+
+    def test_only_low_confidence_clips_means_no_lesson_and_no_model_call(self) -> None:
+        generator = ScriptedGenerator()
+        assert compose_talk(generator, [segment("a", confidence="low")]) is None
+        assert generator.prompts == []
+
+    def test_invalid_generated_text_is_regenerated_then_refused(self) -> None:
+        bad = question_only("Go on a journey?")
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), bad, question_only())
+        assert composed(generator).question == GOOD_QUESTION
+        with pytest.raises(ComposeError, match="journey"):
+            compose_talk(ScriptedGenerator(paraphrase(GOOD_STRETCH), bad, bad, bad))
+
+    def test_provenance_uses_the_stretchs_transcript_version(self) -> None:
+        segments = [segment("a", transcript_version="2026-12-28b")]
+        record = composed(ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only()), segments)
+        assert record.provenance.transcript_version == "2026-12-28b"
+        assert record.provenance.prompt_version == "v-test"
+
+
+class TestValidateForTalks:
+    def test_a_stretch_may_run_longer_than_a_single_clip(self) -> None:
+        text = "word " * 300
+        assert check_paraphrase(text) != []
+        assert check_paraphrase(text, (110, 330)) == []
+
+    def test_question_on_its_own(self) -> None:
+        assert check_question(GOOD_QUESTION) == []
+        assert check_question("") == ["the question is empty"]
+        assert any("single question" in p for p in check_question("Do this."))
+
+
+class TestRenderTalkLesson:
+    def cited(self) -> LessonRecord:
+        return composed(
+            ScriptedGenerator(paraphrase(GOOD_STRETCH), generated()), stretch((), ("2.47",))
+        )
+
+    def test_his_passage_comes_first_then_the_verse(self) -> None:
+        text = as_text(self.cited(), total_lessons=190)
+        labels = [
+            "WHERE WE ARE",
+            "FROM CHAGANTI GARU",
+            "THE VERSE HE REFERS TO",
+            "WHAT IT MEANS (WRITTEN FOR THIS LESSON)",
+            "A QUESTION TO CARRY (WRITTEN FOR THIS LESSON)",
+        ]
+        positions = [text.index(label) for label in labels]
+        assert positions == sorted(positions)
+
+    def test_where_we_are_names_the_talk_and_the_minutes(self) -> None:
+        text = as_text(self.cited(), total_lessons=190)
+        assert "Lesson 7 of 190. Invented talk, part 7, from 0:00 to 4:20." in text
+
+    def test_several_verses_are_each_numbered(self) -> None:
+        record = composed(
+            ScriptedGenerator(paraphrase(GOOD_STRETCH), generated()), stretch(("2.11", "18.66"))
+        )
+        text = as_text(record)
+        assert "THE VERSES HE REFERS TO" in text
+        assert "Bhagavad Gita 2.11" in text and "Bhagavad Gita 18.66" in text
+        assert "Verse and translation: Bhagavad Gita 2.11, 18.66, translated by" in text
+
+    def test_also_cited_verses_are_listed(self) -> None:
+        segments = stretch(("12.7", "12.8", "12.9"), ("12.9", "12.10", "12.13"), ("12.13",))
+        record = composed(ScriptedGenerator(paraphrase(GOOD_STRETCH), generated()), segments)
+        assert "He also refers to 12.8, 12.10 in this stretch." in as_text(record)
+
+    def test_a_lesson_with_no_verse_has_no_verse_or_meaning_section(self) -> None:
+        record = composed(ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only()))
+        text = as_text(record)
+        assert "VERSE" not in text.replace("Verse and translation", "")
+        assert "WHAT IT MEANS" not in text
+        assert "Verse and translation" not in text
+        assert "Passage: Sri Test Teacher" in text
+        assert as_html(record).count("written for this lesson") == 1
+
+    def test_subject_lines(self) -> None:
+        assert subject(self.cited()) == "Gita lesson 7: 2.47"
+        none = composed(ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only()))
+        assert subject(none) == "Gita lesson 7"
+
+    def test_related_label_text(self) -> None:
+        assert "chosen by the system" in RELATED_LABEL
+
+
+class TestRelatedVerse:
+    def vec(self, *values: float) -> list[float]:
+        return list(values)
+
+    def sets(self) -> tuple[Corpus, EmbeddingSet]:
+        passages = EmbeddingSet(
+            ["a", "b", "c"],
+            ["h"] * 3,
+            normalise(np.array([[1, 0, 0], [0.9, 0.1, 0], [0, 0, 1]], dtype=np.float32)),
+        )
+        verses = EmbeddingSet(
+            ["2.47", "12.13"],
+            ["h"] * 2,
+            normalise(np.array([[1, 0, 0], [0, 1, 0]], dtype=np.float32)),
+        )
+        corpus = Corpus([segment("a"), segment("b"), segment("c")], passages)
+        return corpus, verses
+
+    def test_the_closest_verse_to_the_whole_stretch(self) -> None:
+        corpus, verses = self.sets()
+        found = related_verse(["a", "b"], corpus=corpus, verse_embeddings=verses, threshold=0.5)
+        assert found is not None
+        assert (found[0], found[1] > 0.99) == (VerseRef.parse("2.47"), True)
+
+    def test_nothing_close_enough(self) -> None:
+        corpus, verses = self.sets()
+        assert related_verse(["c"], corpus=corpus, verse_embeddings=verses, threshold=0.5) is None
+
+    def test_unknown_clips_are_ignored(self) -> None:
+        corpus, verses = self.sets()
+        assert related_verse(["zzz"], corpus=corpus, verse_embeddings=verses, threshold=0.0) is None
+        found = related_verse(["zzz", "a"], corpus=corpus, verse_embeddings=verses, threshold=0.5)
+        assert found is not None

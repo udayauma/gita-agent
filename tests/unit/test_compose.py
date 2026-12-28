@@ -357,6 +357,8 @@ class TestVertexGenerator:
         (request,) = client.models.requests
         assert (request["model"], request["contents"]) == ("gen-model", "the prompt")
         assert request["config"].response_mime_type == "application/json"
+        # Reasoning is capped: unbounded, a real request ran for twenty minutes.
+        assert request["config"].thinking_config.thinking_budget == 2048
 
     def test_recovers_from_errors_empty_text_and_non_objects(self, sleeps: list[float]) -> None:
         client = FakeClient(RuntimeError("busy"), FakeResponse("[1, 2]"), FakeResponse('{"a": 1}'))

@@ -53,6 +53,8 @@ class RetrievalSettings(Record):
 class CompositionSettings(Record):
     model_id: str = Field(min_length=1)
     prompt_version: str = Field(min_length=1)
+    # Prompt version for grouping a talk's clips into lessons.
+    grouping_prompt_version: str = Field(min_length=1)
 
 
 class Manifest(Record):

@@ -650,3 +650,11 @@ class TestVertexTranscriber:
         assert seen["vertexai"] is True
         assert seen["project"] == "my-project"
         assert seen["http_options"].timeout == transcribe_module.TIMEOUT_MS
+
+    def test_the_timeout_can_be_shortened_for_quick_requests(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        seen: dict[str, Any] = {}
+        monkeypatch.setattr(genai, "Client", lambda **kwargs: seen.update(kwargs))
+        transcribe_module.vertex_client("my-project", timeout_ms=120_000)
+        assert seen["http_options"].timeout == 120_000

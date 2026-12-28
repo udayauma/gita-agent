@@ -11,8 +11,15 @@ logger = logging.getLogger(__name__)
 
 ATTEMPTS = 3
 RETRY_WAIT_S = 5
-MAX_OUTPUT_TOKENS = 4000
+MAX_OUTPUT_TOKENS = 12000
 TEMPERATURE = 0.2
+# A ceiling on the model's hidden reasoning. Left unbounded, one grouping request
+# reasoned for twenty minutes until the connection was reset; capped, the same request
+# returned in three seconds. A cap also bounds what a single call can cost.
+THINKING_BUDGET = 2048
+# Text-only requests answer in seconds. One that has not answered in this long is stuck,
+# and is better abandoned and retried than waited on.
+REQUEST_TIMEOUT_MS = 120_000
 
 
 class GenerationError(RuntimeError):
@@ -42,6 +49,7 @@ class VertexGenerator:
                         response_schema=schema,
                         temperature=TEMPERATURE,
                         max_output_tokens=MAX_OUTPUT_TOKENS,
+                        thinking_config=types.ThinkingConfig(thinking_budget=THINKING_BUDGET),
                     ),
                 )
                 data = json.loads(response.text or "")

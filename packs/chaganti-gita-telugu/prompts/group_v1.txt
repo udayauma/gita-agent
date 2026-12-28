@@ -1,0 +1,26 @@
+Below is one recorded discourse on the Bhagavad Gita by a traditional teacher, cut
+into numbered clips of about two minutes each (English translation). The cuts were
+made on the clock, so a clip often starts or ends in the middle of a thought, and
+neighbouring clips repeat a few seconds.
+
+Group the clips into daily lessons for one learner. Each lesson is a run of
+consecutive clips in which he develops ONE thought to a natural resting point: a
+story with its point, an argument with its conclusion, a verse with his
+explanation of it.
+
+Guidance:
+- Most lessons should be two or three clips. One clip is right when it stands
+  complete on its own. Four is acceptable when a story or argument cannot be cut
+  sooner. Never more than four.
+- Start a new lesson where he turns to a new verse, a new story, or a new point.
+- Do not split a story from its point, or a verse from his explanation of it.
+- Every clip belongs to exactly one lesson, in order, with none left out.
+- Mark a lesson as "skip" only when it contains no teaching at all: an opening
+  invocation or prayer with no explanation, announcements, or closing formalities.
+
+For each lesson give the number of its first and last clip, whether to skip it,
+and a note of at most eight words saying what the thought is, for the editor's
+eyes only.
+
+CLIPS:
+{clips}
