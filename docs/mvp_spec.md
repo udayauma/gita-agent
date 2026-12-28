@@ -54,7 +54,7 @@ touch.
 | Canon source, pin, loader rules (originals only, prefix strip, chapter 13 numbering) | content §2 |
 | Translation for private use: Sivananda, original text | content §2.5, C1 |
 | Lesson sequence as a file per chapter | content §3, with the MVP's limit in §6.4 |
-| Transcription directly from the YouTube URL with Gemini on Vertex AI, in overlapping windows | content §4.3 |
+| Transcription directly from the YouTube URL with Gemini on Vertex AI, in overlapping windows | content §4.3, with the MVP's window size and checks in §6.6 |
 | Segment record: Telugu, English, timestamps, video ID, verse references | content §4.4 |
 | Retrieval order: verse references first, then similarity with a threshold, then canon-only fallback | content §4.5 |
 | Composition rules, pre-send validation, banned-word tiers | content §5 |
@@ -167,6 +167,32 @@ Python 3.13 throughout, as in technical spec D21. Rust is of interest to
 the owner as a learning project and is taken up separately, after the MVP
 runs.
 
+### 6.6 Transcription windows
+
+Decided on 2026-12-28 from the first real run and the owner's listening
+check (milestone 2). It replaces the ten-minute windows of content §4.3.
+
+- **Two-minute windows, ten seconds of overlap.** Given ten-minute clips,
+  the model transcribed the start of each faithfully, thinned out the
+  rest, and spread invented timestamps over the whole clip; about a third
+  of one window's speech was missing and links were up to three minutes
+  off, all reported as high confidence. In two-minute clips it stays
+  accurate.
+- **One passage per window, timed by the window.** A passage's start and
+  end are the clip's own. The model is never asked for a timestamp, so a
+  link can be off by at most the length of a window.
+- **Completeness is judged from outside the model.** A clip with too
+  little Telugu for its length is asked for again; one that stays sparse
+  is kept at low confidence and stays out of lessons; a passage sparse
+  against its own video is capped at medium.
+- **Model: `gemini-3.8-flash`.** The September model failed on real
+  windows where this one did not. A model change is re-verified on a real
+  clip before it is adopted.
+- A passage may begin or end mid-sentence; its neighbour repeats those
+  seconds. Translation choices that are both defensible (for example
+  *manasu* as "mind" or "heart") are left as the model gives them for
+  now and noted for the owner's father to review later.
+
 ## 7. Requirements
 
 Each cites the September requirement it carries. A requirement not listed
@@ -194,7 +220,7 @@ Inventory of project `gita-agent-prod` on 2026-12-27.
 
 | Piece | State today | MVP needs |
 |---|---|---|
-| Vertex AI (Gemini) | Enabled; transcription from a YouTube URL proven on a 5-minute clip in September | Use as is; re-verify the model ID |
+| Vertex AI (Gemini) | Enabled; transcription from a YouTube URL proven on a 5-minute clip in September | Re-verified 2026-12-28: `gemini-3.8-flash` (§6.6) |
 | Cloud Storage | One private bucket from v0 holding only the probe clip | One private bucket with versioning |
 | Cloud Run | API enabled, nothing deployed | One job |
 | Cloud Scheduler | API not enabled | Enable; one schedule |
@@ -330,13 +356,16 @@ everyone. Nobody pushes to `main` directly.
 
 ### 9.6 Branches
 
-| Branch | Purpose | Fate |
-|---|---|---|
-| `main` | Trunk | Keep |
-| `mvp/2026-12-spec` | This spec and the day-four learnings | Delete after its PR merges |
-| `phase-1/skeleton` | One September learnings commit, already contained in `mvp/2026-12-spec` | Delete after the spec PR merges |
-| `chore/add-license` | Apache-2.0 licence on the old v0 tree | Deleted 2026-12-27; open-sourcing deferred |
-| `v0-legacy` (tag) | The v0 code | Keep |
+`main` is the only long-lived branch. Each piece of work lives on a short
+branch that is deleted when its PR merges.
+
+| Branch or tag | State |
+|---|---|
+| `main` | Trunk; protected (CI required, no force-push) |
+| `v0-legacy` (tag) | The v0 code; kept |
+| `mvp/2026-12-spec`, `mvp/day1-skeleton`, `phase-1/skeleton` | Merged and deleted 2026-12-27 |
+| `day2/canon`, `day2/ingest` | Merged and deleted 2026-12-28 |
+| `chore/add-license` | Deleted 2026-12-27 unmerged; open-sourcing deferred |
 
 ### 9.7 Milestones and what the owner tests
 
@@ -347,7 +376,7 @@ can try herself. A milestone is passed when she says so. Times are rough.
 |---|---|---|---|---|
 | 0 | 1 | Agreed spec; record shapes; CI; review rules | Reads a one-page summary of the four record shapes (10 min) | The shapes make sense to her and the first reviewed PR has merged |
 | 1 | 2 | Canon loaded | Reads five verses as the system prints them, against a Gita she trusts (15 min) | Sanskrit, transliteration and translation are right and attributed |
-| 2 | 2 | One full video transcribed | Plays the video at ten timestamps and compares with the Telugu and English segments (30 min) | The Telugu is what he says and the English is faithful. **Her yes releases the other sixteen videos (the main spend).** |
+| 2 | 2 | One full video transcribed | Plays the video at ten timestamps and compares with the Telugu and English segments (30 min) | The Telugu is what he says and the English is faithful. **Her yes releases the other sixteen videos (the main spend).** Passed 2026-12-28 on the second run (§6.6). |
 | 3 | 3 | All 17 videos transcribed; passage matching | For ten verses, reads the passage the system matched (30 min) | Each passage is about its verse, or is correctly reported as "none found" |
 | 4 | 4 | Ten complete lessons, on screen | Reads them as she would in the morning; notes on tone, length, grouping, and whether the teacher's passage rings true (45 min) | She would be glad to receive them. Her notes adjust the prompts and the grouping guidance. |
 | 5 | 5 | Job deployed | Creates the Gmail app password; approves the deploy; receives one test lesson and opens it on her phone (20 min) | It arrives, reads well on the phone, and the video link opens at the right moment |
