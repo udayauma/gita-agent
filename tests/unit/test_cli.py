@@ -8,6 +8,7 @@ from gita import __version__, cli
 from gita.canon import build_snapshot
 from gita.canon.loader import write_snapshot
 from gita.cli import main
+from gita.deliver.store import LocalObjectStore, sync_down
 from gita.ingest.pipeline import write_segments
 from gita.models import Segment, VerseRef
 from gita.retrieval.embed import EmbeddingSet
@@ -305,3 +306,161 @@ def test_lesson_talk_refuses_a_lesson_whose_clips_are_not_all_stored(
     assert "lesson 1: 1 of its clips are not transcribed yet" in out
     assert "FROM CHAGANTI GARU" not in out
     assert FakeGenerator.calls == before
+
+
+class SentMail:
+    messages: list[dict[str, Any]] = []
+
+    def __init__(self, *, sender: str, recipient: str, password: str) -> None:
+        self.sender, self.recipient = sender, recipient
+
+    def send(self, *, subject: str, text: str, html: str | None = None) -> str:
+        type(self).messages.append(
+            {"to": self.recipient, "subject": subject, "text": text, "html": html}
+        )
+        return "<id@test>"
+
+
+@pytest.fixture
+def deliver_workspace(
+    talk_workspace: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> tuple[Path, Path, Path]:
+    workspace, pack = talk_workspace
+    run_cli(workspace, pack, "sequence", "draft")
+    monkeypatch.setattr(cli, "SmtpMailer", SentMail)
+    SentMail.messages = []
+    for name, value in {
+        "GITA_LEARNER_EMAIL": "learner@example.com",
+        "GITA_SENDER_EMAIL": "sender@example.com",
+        "GITA_SMTP_PASSWORD": "app-password",
+        "GITA_TIMEZONE": "America/New_York",
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("GITA_BUCKET", raising=False)
+    return workspace, pack, tmp_path / "store"
+
+
+def deliver(workspace: Path, pack: Path, store: Path, *extra: str) -> int:
+    return run_cli(workspace, pack, "deliver", "--store-dir", str(store), *extra)
+
+
+def test_deliver_sends_once_records_and_advances(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
+    assert "2026-12-29: sent, lesson 1" in capsys.readouterr().out
+    (message,) = SentMail.messages
+    assert message["to"] == "learner@example.com"
+    assert message["subject"] == "Gita lesson 1: 2.47"
+    assert "FROM CHAGANTI GARU" in message["text"]
+    assert "<h2" in message["html"]
+    assert (store / "lessons" / "2026-12-29.json").exists()
+    assert '"next_lesson_no":2' in (store / "state.json").read_text()
+
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
+    assert "already_sent" in capsys.readouterr().out
+    assert len(SentMail.messages) == 1
+
+
+def test_deliver_dry_run_prints_the_lesson_and_touches_nothing(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+    for name in ("GITA_LEARNER_EMAIL", "GITA_SENDER_EMAIL", "GITA_SMTP_PASSWORD"):
+        monkeypatch.delenv(name)
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, "--dry-run", "--date", "2026-12-29") == 0
+    out = capsys.readouterr().out
+    assert "dry_run, lesson 1" in out
+    assert "FROM CHAGANTI GARU" in out
+    assert SentMail.messages == []
+    assert not store.exists()
+
+
+def test_deliver_says_what_is_not_configured(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, _ = deliver_workspace
+    monkeypatch.delenv("GITA_SMTP_PASSWORD")
+    capsys.readouterr()
+    assert run_cli(workspace, pack, "deliver") == 2
+    out = capsys.readouterr().out
+    assert "GITA_SMTP_PASSWORD" in out and "GITA_BUCKET" in out
+    assert "app-password" not in out
+    assert SentMail.messages == []
+
+
+def test_deliver_reports_failure_with_a_non_zero_exit(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+
+    class Broken(FakeGenerator):
+        def generate(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+            raise RuntimeError("model unavailable")
+
+    monkeypatch.setattr(cli, "VertexGenerator", Broken)
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 1
+    assert "FAILED for 2026-12-29" in capsys.readouterr().out
+    (notice,) = SentMail.messages
+    assert notice["subject"] == "Gita lesson not sent on 2026-12-29"
+    assert not (store / "state.json").exists()
+
+
+def test_sync_down_fetches_only_what_is_missing(tmp_path: Path) -> None:
+    remote = LocalObjectStore(tmp_path / "remote")
+    remote.write("canon/canon.json", b"canon")
+    remote.write("segments/a.jsonl", b"a")
+    remote.write("embeddings/passages.json", b"p")
+    remote.write("lessons/2026-12-29.json", b"not data")
+    local = tmp_path / "data"
+    (local / "segments").mkdir(parents=True)
+    (local / "segments" / "a.jsonl").write_bytes(b"already here")
+    assert sync_down(remote, local) == 2
+    assert (local / "canon" / "canon.json").read_bytes() == b"canon"
+    assert (local / "segments" / "a.jsonl").read_bytes() == b"already here"
+    assert not (local / "lessons").exists()
+    assert sync_down(remote, local) == 0
+
+
+def test_deliver_from_a_bucket_fetches_data_first(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    remote = LocalObjectStore(store)
+    args = cli.build_parser().parse_args(
+        [
+            "--data-dir",
+            str(workspace),
+            "deliver",
+            "--pack-dir",
+            str(pack),
+            "--project",
+            "p",
+            "--bucket",
+            "private-bucket",
+            "--date",
+            "2026-12-29",
+        ]
+    )
+    opened: list[str] = []
+
+    def open_bucket(name: str) -> LocalObjectStore:
+        opened.append(name)
+        return remote
+
+    capsys.readouterr()
+    assert cli._deliver(args, open_bucket=open_bucket) == 0
+    out = capsys.readouterr().out
+    assert opened == ["private-bucket"]
+    assert "0 data files fetched from the bucket" in out
+    assert "sent, lesson 1" in out

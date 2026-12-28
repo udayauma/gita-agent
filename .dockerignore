@@ -1,0 +1,12 @@
+.git
+.venv*
+data
+docs
+tests
+service-account.json
+.env
+.env.*
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
