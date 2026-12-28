@@ -487,6 +487,66 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-27 · Day one of the factory: two PRs, four findings, one blocked merge
+
+### The reviewer earned its keep on its first day back
+
+- **Observation.** Greptile, running under rules rewritten that morning,
+  reviewed the spec PR and the skeleton PR. Four findings, all real: a
+  delivery sequence that could repeat a lesson after a failed state
+  write; a triage command that could accept a stale review; a
+  transcript-in-git check that non-ASCII filenames slipped past because
+  git quotes them; and a segment shape missing the confidence grade the
+  retained content spec depends on.
+- **Lesson.** The two code findings came from the reviewer reading the
+  spec and the code together. The filename one is the sort of thing the
+  author of a test does not see, because the author is thinking about
+  the rule and the reviewer is thinking about how it fails. Give the
+  reviewer the spec as context and it reviews against intent.
+- **Lesson.** Rewrite the review rules before the first code PR, not
+  after. Rules describing last quarter's architecture would have flagged
+  the absence of a database.
+- **Evidence.** PR #2 and PR #3.
+
+### Guardrails that actually stop the agent
+
+- **Observation.** The owner agreed that the agent merges routine PRs
+  and she decides spec changes. Minutes later the agent fixed a review
+  finding in the spec and tried to merge that PR itself. The permission
+  layer refused. It also refused a force-push after a rebase; a plain
+  merge did the job.
+- **Lesson.** A policy written in a document is a statement of intent.
+  The same policy enforced by something outside the agent (a permission
+  check, branch protection, a required status check) is a guarantee.
+  Autonomy is safe to grant in proportion to how much of the policy is
+  enforced rather than remembered.
+- **Lesson.** Decide what is protected by naming things, not by
+  describing risk: the spec file, the fidelity tests folder, anything
+  that spends money or sends mail. Names can be checked.
+
+### Shapes first paid off within the hour
+
+- **Observation.** Fixing the shared record shapes before any module
+  meant the reviewer's "segments lack a confidence grade" finding cost
+  one field and three tests. Found after four modules were built against
+  the shape, it would have touched all of them.
+
+### The canon, loaded for real
+
+- **Observation.** The loader was written against an invented source of
+  the right shape, then run on the real pinned dataset: 701 verses, the
+  same bytes on a second build. The real data showed quirks the spec had
+  predicted (numbers stored as text in the first record) and ones it had
+  not: "Dhritarashtra said  What did my people" with a doubled space
+  where a colon was lost, a lower-case "krishna", "my body ivers".
+- **Lesson.** Verbatim means verbatim. The loader keeps the slips; the
+  place to correct them is a reviewed override with a note, never a
+  quiet fix in code. A source checksum pins the content so it cannot
+  change underneath a lesson.
+- **Evidence.** `gita/canon/`, `tests/fidelity/test_canon_is_verbatim.py`.
+
+---
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
