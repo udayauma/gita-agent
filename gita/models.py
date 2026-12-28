@@ -62,6 +62,7 @@ class Verse(Record):
     ref: VerseRef
     sanskrit: NonEmpty
     transliteration: NonEmpty
+    word_meanings: str = ""
     translation: NonEmpty
     translator: NonEmpty
 

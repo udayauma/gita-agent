@@ -17,8 +17,8 @@ into its own storage.
 ## Status
 
 **Private MVP, re-scoped 2026-12-27.** One learner, one daily job, no database or
-vector index. See [`docs/mvp_spec.md`](docs/mvp_spec.md). Milestone 0: package skeleton, shared record
-shapes and CI are in place; no lesson logic yet.
+vector index. See [`docs/mvp_spec.md`](docs/mvp_spec.md). Built so far: shared record shapes, CI, and the
+canon loader (`gita canon build`, `gita canon show 2.47`). No lessons yet.
 
 | Document | Purpose |
 |---|---|
