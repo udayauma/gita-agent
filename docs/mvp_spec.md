@@ -226,8 +226,10 @@ with the pack as a list of clip identifiers and short editor's notes,
 never transcript text, and the learner's position is a lesson number in
 that list (M-2). On the first talk this gave ten lessons from thirty
 clips; the whole corpus should come to roughly six months of daily
-lessons. Like the verse grouping before it, this is guidance to be
-tuned from the owner's reading, not a set of hard limits.
+lessons. Two or three clips is guidance, to be tuned from the owner's
+reading like the verse grouping before it. Four is the one enforced
+bound: the checker refuses a longer run so that a single lesson cannot
+swallow a large part of a talk. The owner can change that number.
 
 **The verse.** What a lesson shows from the canon, in order of
 preference:
