@@ -27,21 +27,27 @@ inbox.
 
 ## 2. What the MVP does
 
-Every morning Udaya receives one email with one idea from the Bhagavad
-Gita:
+Every morning Udaya receives one email that follows her teacher through
+his talks on the Bhagavad Gita, one complete thought at a time
+(decided 2026-12-28; the reasons are in §6.7):
 
-1. **Where we are** — chapter, verse, position. No streaks, no percentages.
-2. **The verse** — Sanskrit, transliteration, and a named English
-   translation, copied from the canon.
-3. **What it means** — a short plain-English explanation, generated and
+1. **Where we are** — which talk, how far through it, and the lesson's
+   place in the whole. No streaks, no percentages.
+2. **From Chaganti garu** — what he says in this stretch of the talk,
+   condensed from the stored transcript of two or three consecutive
+   clips, with a link that opens the video where the stretch begins.
+3. **The verse** — the verse or verses he refers to there: Sanskrit,
+   transliteration, and a named English translation, copied from the
+   canon. If he names none, a verse on the same theme may be shown,
+   labelled as chosen by the system; if nothing is close, no verse is
+   shown.
+4. **What it means** — when a verse is shown, a short plain-English
+   explanation of the verse and his point about it, generated and
    labelled as generated.
-4. **From Chaganti garu** — what the teacher says about this verse,
-   paraphrased from a stored transcript passage, with a timestamped link
-   to the video. If no passage is good enough, the lesson says so and
-   goes out canon-only.
 5. **A question to carry** — generated and labelled.
 
-That is product spec §6.1 unchanged. The fidelity contract in product spec
+The parts of a lesson are those of product spec §6.1; their order, and
+what leads, are changed by §6.7. The fidelity contract in product spec
 §6.2 applies in full; it is the one load-bearing section this MVP does not
 touch.
 
@@ -152,6 +158,8 @@ acceptable (technical Appendix B holds the stronger mechanism).
 
 ### 6.4 How many verses in a day
 
+*Superseded by §6.7 for the daily lessons; kept for the verse-led track.*
+
 A lesson covers one verse by default. Verses are grouped when they form a
 single thought that does not stand apart, for example one sentence
 running across two verses. The model proposes the grouping for each
@@ -193,6 +201,60 @@ check (milestone 2). It replaces the ten-minute windows of content §4.3.
   *manasu* as "mind" or "heart") are left as the model gives them for
   now and noted for the owner's father to review later.
 
+### 6.7 Lessons follow the teacher
+
+Decided by the owner on 2026-12-28, after the whole corpus was
+transcribed and counted. It replaces the verse-by-verse sequence that
+this spec inherited from September (content §3) and supersedes §6.4.
+
+**Why.** The three series are talks on themes, not a verse-by-verse
+commentary. He names 46 of the 701 verses. A lesson built around each
+verse in turn would have his voice on about a third of days at best, and
+three quarters of what he says would never appear. Following his talks
+uses all of it, in the order he chose to teach it.
+
+**The sequence.** The talks are taken in pack order: the eight Gita
+talks, the eight Bhakti Yoga talks, then Geeta Vaibhavam. (The owner may
+move Geeta Vaibhavam to second place; that is a change to the order of
+sources in the manifest.) Within a talk, consecutive two-minute clips
+are grouped into lessons, each a run in which he develops one thought to
+a resting point: a story with its point, a verse with his explanation.
+The model proposes the grouping, guided towards two or three clips and
+never more than four; it marks runs with no teaching (an opening
+invocation, closing formalities) to be skipped. The grouping is stored
+with the pack as a list of clip identifiers and short editor's notes,
+never transcript text, and the learner's position is a lesson number in
+that list (M-2). On the first talk this gave ten lessons from thirty
+clips; the whole corpus should come to roughly six months of daily
+lessons. Two or three clips is guidance, to be tuned from the owner's
+reading like the verse grouping before it. Four is the one enforced
+bound: the checker refuses a longer run so that a single lesson cannot
+swallow a large part of a talk. The owner can change that number.
+
+**The verse.** What a lesson shows from the canon, in order of
+preference:
+
+1. the verses he recites or names in that stretch. If he names many,
+   the lesson shows the few he dwells on most (as a guide, up to three)
+   and lists the rest by number;
+2. if he names none, the one verse closest in meaning to the stretch,
+   when it is close enough (the pack's threshold, §6.2), shown under a
+   label that says the system chose it;
+3. otherwise no verse. The lesson is his passage and a question.
+
+Whatever is shown is copied from the canon exactly (M-5). A verse the
+system chose is never presented as one he cited.
+
+**What stays.** His section is condensed only from the stored clips of
+that lesson and cites them (M-6, M-7). A lesson with no usable condensation
+(a run that turns out to be recitation only) is skipped, not padded.
+Validation, provenance, send-once delivery and the fidelity tests are
+unchanged.
+
+**What is set aside.** Verse-led composition (a verse first, then his
+passage if one matches) remains in the code and its tests, unused by the
+daily job. It is the basis for a later "read the Gita in order" track.
+
 ## 7. Requirements
 
 Each cites the September requirement it carries. A requirement not listed
@@ -201,18 +263,19 @@ here is not in the MVP.
 | ID | Requirement | Carries |
 |---|---|---|
 | M-1 | One lesson is emailed each morning at a configured local time. | P0-1 |
-| M-2 | Lessons follow the sequence file in order; position survives restarts. | P0-2 |
+| M-2 | Lessons follow the pack's talk sequence in order (§6.7); position survives restarts. | P0-2 |
 | M-3 | A failed run emails the operator the same day and does not advance position. | P0-3 |
-| M-4 | Every lesson has the five parts of §2, in order. | P0-7 |
+| M-4 | Every lesson has the parts of §2, in that order; the verse and "What it means" appear only when a verse is shown. | P0-7 |
 | M-5 | Sanskrit, transliteration and translation are byte-identical to the canon snapshot and never pass through a model. | P0-9, P0-19 |
 | M-6 | The teacher passage cites video ID and timestamp of a stored segment and links to that moment. | P0-10 |
-| M-7 | Teacher content comes only from stored segments; with no qualifying segment the lesson is canon-only and says so. | P0-11 |
+| M-7 | Teacher content comes only from stored segments. A talk-led lesson with no usable teacher content is skipped; a verse-led lesson with none is canon-only and says so. | P0-11 |
 | M-8 | Only "What it means" and "A question to carry" are generated; both are labelled and pass validation before send. | P0-12 |
 | M-9 | Every lesson record stores model ID, prompt version, canon commit and transcript version. | P0-13 |
 | M-10 | A sent lesson record is never modified. | P0-15 |
 | M-11 | Ingestion is idempotent per window: a rerun skips windows already stored. | P0-20 |
 | M-12 | `gita explain <date>` prints a lesson's sources: the Telugu passage, its English, the segment IDs and timestamps. | P0-26 |
 | M-13 | No transcript text exists anywhere in the git repository. | new |
+| M-14 | A verse the system chose by similarity is labelled as such and never presented as one the teacher cited. | new (owner, 2026-12-28) |
 
 ## 8. Infrastructure: what exists and what is needed
 
@@ -396,6 +459,7 @@ Decided by the owner on 2026-12-27:
 | Q3 | Delivery time? | 07:00 America/New_York. |
 | Q4 | One verse per lesson, or grouped by idea? | Grouped where the model proposes that verses form one thought; short lessons as a guide, no hard limit; tuned from the owner's feedback on real lessons (§6.4). |
 | Q7 | Language? | Python for the MVP; Rust discussed separately later (§6.5). |
+| Q8 | What is a lesson built around? (2026-12-28) | His talks, in order, two or three clips to a lesson; the verses he refers to from the canon; a system-chosen verse only when close in meaning; otherwise none (§6.7). |
 
 Set by recommendation, to be revisited if the owner prefers otherwise:
 
