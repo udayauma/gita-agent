@@ -629,6 +629,25 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-28 · Milestone 2 passed, and a word with two meanings
+
+- **Observation.** On the two-minute run the owner checked four or five
+  passages and found the Telugu and English matching cleanly. Her one
+  note: the teacher says *manasu*, which the model rendered as "mind";
+  in Telugu it is just as much "heart". Both are right. She chose to
+  leave it and have her father review such choices later.
+- **Lesson.** Faithful translation still involves choices the source
+  does not settle. The useful response is not to pick a rule now but to
+  record the word, keep the Telugu beside every English passage so the
+  choice stays visible, and bring in the person with the ear for it when
+  there is enough material to judge.
+- **Lesson.** Fixing the mechanism (window size) changed what the human
+  review could see. On the first run she was checking whether the link
+  pointed at the right minute; on the second she was noticing a nuance
+  of one word. Review quality depends on what is left to find.
+
+---
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
