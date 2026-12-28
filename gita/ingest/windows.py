@@ -1,9 +1,9 @@
 """Split a video into overlapping windows (docs/content_spec.md section 4.3).
 
-Each window has a *core*: the stretch of the video it alone is responsible for. The
-clip sent to the model is the core padded by the overlap on each side, so speech at a
-boundary is heard whole by both neighbours. A passage is kept by the window whose core
-contains its midpoint, so nothing is stored twice.
+Each window has a *core*: the stretch of the video it is responsible for. The clip
+sent to the model is the core padded by the overlap on each side, so speech at a
+boundary is heard whole by both neighbours. The two versions are reconciled when the
+video is assembled (``gita.ingest.parse.stitch``).
 """
 
 from pydantic import Field
@@ -21,9 +21,6 @@ class Window(Record):
     @property
     def name(self) -> str:
         return f"w{self.index:03d}"
-
-    def owns(self, midpoint_s: float) -> bool:
-        return self.core_start_s <= midpoint_s < self.core_end_s
 
 
 def plan_windows(duration_s: int, window_s: int = 600, overlap_s: int = 30) -> list[Window]:

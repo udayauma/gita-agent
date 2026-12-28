@@ -86,7 +86,11 @@ def parse_window(
     prompt_version: str,
     transcript_version: str,
 ) -> list[Segment]:
-    """Segments this window owns, with times measured from the start of the video."""
+    """Every passage in this window's clip, with times measured from the start of the video.
+
+    Neighbouring windows overlap, so their passages are reconciled afterwards by
+    ``stitch``; deciding here, one window at a time, can lose speech at a boundary.
+    """
     try:
         data = json.loads(raw_json)
         model_grade: Confidence = data["confidence"]
@@ -124,14 +128,16 @@ def parse_window(
 
     segments: list[Segment] = []
     for start, end, item in spans:
+        telugu, english = str(item.get("telugu", "")).strip(), str(item.get("english", "")).strip()
+        if telugu == SILENCE_MARKER:
+            continue
+        if not telugu or not english:
+            raise WindowParseError(
+                f"{video_id} {window.name}: a passage is missing its transcript or translation"
+            )
         if end <= start:
             continue
-        telugu, english = str(item["telugu"]).strip(), str(item["english"]).strip()
-        if not telugu or not english or telugu == SILENCE_MARKER:
-            continue
         start_s, end_s = window.clip_start_s + start, window.clip_start_s + end
-        if not window.owns((start_s + end_s) / 2):
-            continue
         grade, reason = script_grade(telugu)
         segments.append(
             Segment(
@@ -152,3 +158,29 @@ def parse_window(
             )
         )
     return segments
+
+
+# When joining two windows, a passage from the later one is kept if it runs at least
+# this far past what the earlier one already covered.
+STITCH_TOLERANCE_S = 5.0
+
+
+def stitch(per_window: list[tuple[Window, list[Segment]]]) -> list[Segment]:
+    """Join the windows of one video so that no speech is lost at a boundary.
+
+    Each window keeps the passages that start inside its core. The next window then
+    contributes every passage that reaches past the end of what has been kept so far.
+    Because each window accounts for its whole clip, this leaves no hole; at worst one
+    passage at a boundary repeats part of its neighbour.
+    """
+    kept: list[Segment] = []
+    covered_until = 0.0
+    for window, segments in sorted(per_window, key=lambda pair: pair[0].index):
+        for segment in sorted(segments, key=lambda item: item.start_s):
+            if segment.start_s >= window.core_end_s:
+                continue
+            if kept and segment.end_s <= covered_until + STITCH_TOLERANCE_S:
+                continue
+            kept.append(segment)
+            covered_until = max(covered_until, segment.end_s)
+    return kept

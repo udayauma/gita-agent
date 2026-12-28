@@ -9,6 +9,8 @@ import logging
 import time
 from typing import Any, Protocol
 
+from google import genai
+from google.genai import types
 from pydantic import Field
 
 from gita.ingest.windows import Window
@@ -66,24 +68,27 @@ def video_url(video_id: str) -> str:
     return f"https://www.youtube.com/watch?v={video_id}"
 
 
+RETRY_WAIT_S = 10
+
+
+def vertex_client(project: str, location: str = "global") -> genai.Client:
+    """A client authenticated by Application Default Credentials, with a request timeout."""
+    return genai.Client(
+        vertexai=True,
+        project=project,
+        location=location,
+        http_options=types.HttpOptions(timeout=TIMEOUT_MS),
+    )
+
+
 class VertexTranscriber:
-    """Gemini on Vertex AI, authenticated by Application Default Credentials."""
+    """Gemini on Vertex AI. The client is passed in so tests can supply a fake."""
 
-    def __init__(self, project: str, model_id: str, location: str = "global") -> None:
-        from google import genai
-        from google.genai import types
-
-        self._types = types
+    def __init__(self, client: Any, model_id: str) -> None:
+        self._client = client
         self._model_id = model_id
-        self._client = genai.Client(
-            vertexai=True,
-            project=project,
-            location=location,
-            http_options=types.HttpOptions(timeout=TIMEOUT_MS),
-        )
 
-    def transcribe(self, video_id: str, window: Window, prompt: str) -> WindowResult:
-        types = self._types
+    def _request(self, video_id: str, window: Window, prompt: str) -> WindowResult:
         clip = types.Part(
             file_data=types.FileData(file_uri=video_url(video_id), mime_type="video/*"),
             video_metadata=types.VideoMetadata(
@@ -97,31 +102,34 @@ class VertexTranscriber:
             media_resolution=types.MediaResolution.MEDIA_RESOLUTION_LOW,
             max_output_tokens=MAX_OUTPUT_TOKENS,
         )
+        started = time.monotonic()
+        response = self._client.models.generate_content(
+            model=self._model_id,
+            contents=[types.Content(role="user", parts=[clip, types.Part(text=prompt)])],
+            config=config,
+        )
+        text = response.text
+        if not text:
+            raise TranscriptionError("the model returned no text")
+        usage = response.usage_metadata
+        return WindowResult(
+            raw_json=text,
+            input_tokens=(usage.prompt_token_count or 0) if usage else 0,
+            # Reasoning tokens are billed as output.
+            output_tokens=(
+                (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)
+                if usage
+                else 0
+            ),
+            seconds=time.monotonic() - started,
+        )
+
+    def transcribe(self, video_id: str, window: Window, prompt: str) -> WindowResult:
         last_error: Exception | None = None
         for attempt in range(1, ATTEMPTS + 1):
-            started = time.monotonic()
             try:
-                response = self._client.models.generate_content(
-                    model=self._model_id,
-                    contents=[types.Content(role="user", parts=[clip, types.Part(text=prompt)])],
-                    config=config,
-                )
-                text = response.text
-                if not text:
-                    raise TranscriptionError("the model returned no text")
-                usage = response.usage_metadata
-                output = (
-                    (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)
-                    if usage
-                    else 0
-                )
-                return WindowResult(
-                    raw_json=text,
-                    input_tokens=(usage.prompt_token_count or 0) if usage else 0,
-                    output_tokens=output,
-                    seconds=time.monotonic() - started,
-                )
-            except Exception as error:  # noqa: BLE001 - any SDK failure is retried, then reported
+                return self._request(video_id, window, prompt)
+            except Exception as error:  # any SDK failure is retried, then reported
                 last_error = error
                 logger.warning(
                     "transcription attempt %d of %d failed for %s %s (%s)",
@@ -132,7 +140,7 @@ class VertexTranscriber:
                     type(error).__name__,
                 )
                 if attempt < ATTEMPTS:
-                    time.sleep(10 * attempt)
+                    time.sleep(RETRY_WAIT_S * attempt)
         raise TranscriptionError(
             f"{video_id} {window.name}: no result after {ATTEMPTS} attempts"
         ) from last_error

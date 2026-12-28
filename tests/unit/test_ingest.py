@@ -4,11 +4,14 @@ All passage text here is invented; none of it is the teacher's.
 """
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
+from google import genai
 
+from gita.ingest import transcribe as transcribe_module
 from gita.ingest.parse import (
     WindowParseError,
     lowest,
@@ -16,9 +19,11 @@ from gita.ingest.parse import (
     parse_verse_refs,
     parse_window,
     script_grade,
+    stitch,
     telugu_fraction,
 )
 from gita.ingest.pipeline import (
+    IngestError,
     TranscriptionSettings,
     Video,
     ingest_video,
@@ -27,7 +32,13 @@ from gita.ingest.pipeline import (
     read_segments,
     segments_path,
 )
-from gita.ingest.transcribe import WindowResult, video_url
+from gita.ingest.transcribe import (
+    ATTEMPTS,
+    TranscriptionError,
+    VertexTranscriber,
+    WindowResult,
+    video_url,
+)
 from gita.ingest.windows import Window, plan_windows
 from gita.models import VerseRef
 
@@ -91,10 +102,12 @@ class TestPlanWindows:
     def test_exact_multiple_has_no_empty_tail(self) -> None:
         assert len(plan_windows(1200)) == 2
 
-    def test_every_moment_is_owned_by_exactly_one_window(self) -> None:
+    def test_cores_leave_no_gap_between_windows(self) -> None:
         windows = plan_windows(1500)
-        for moment in (0, 599.5, 600, 1199.9, 1200, 1499):
-            assert sum(window.owns(moment) for window in windows) == 1
+        assert windows[0].core_start_s == 0
+        assert windows[-1].core_end_s == 1500
+        for earlier, later in zip(windows, windows[1:], strict=False):
+            assert earlier.core_end_s == later.core_start_s
 
     @pytest.mark.parametrize(
         ("duration", "window", "overlap"), [(0, 600, 30), (100, 0, 0), (100, 30, 30)]
@@ -172,12 +185,23 @@ class TestParseWindow:
         assert segment.segment_id == "vid123:w001:00610"
         assert segment.link.endswith("v=vid123&t=610s")
 
-    def test_passage_in_the_overlap_belongs_to_one_window_only(self) -> None:
-        # The same stretch of video, 580s to 620s, heard by both windows.
-        from_first = kept(covering(self.FIRST, passage("09:40", "10:20")), self.FIRST)
-        from_second = kept(covering(self.SECOND, passage("00:10", "00:50")), self.SECOND)
-        assert len(from_first) + len(from_second) == 1
-        assert from_second[0].start_s == 580.0
+    def test_returns_every_passage_in_the_clip_for_stitching(self) -> None:
+        segments = parse(covering(self.SECOND, passage("00:10", "00:50")), self.SECOND)
+        assert [(s.start_s, s.end_s) for s in segments] == [
+            (570.0, 580.0),
+            (580.0, 620.0),
+            (620.0, 1230.0),
+        ]
+
+    def test_a_passage_without_a_translation_is_refused(self) -> None:
+        raw = covering(self.SECOND, passage("00:40", "01:40", english="  "))
+        with pytest.raises(WindowParseError, match="missing its transcript or translation"):
+            parse(raw, self.SECOND)
+
+    def test_a_passage_without_a_transcript_is_refused(self) -> None:
+        raw = covering(self.SECOND, passage("00:40", "01:40", telugu=""))
+        with pytest.raises(WindowParseError, match="missing its transcript or translation"):
+            parse(raw, self.SECOND)
 
     def test_carries_references_and_provenance(self) -> None:
         raw = covering(
@@ -213,14 +237,13 @@ class TestParseWindow:
         assert segment.confidence == "low"
         assert not segment.usable_in_lessons
 
-    def test_silence_and_empty_passages_are_dropped(self) -> None:
+    def test_marked_silence_is_dropped(self) -> None:
         raw = covering(
             self.SECOND,
             passage("00:40", "01:00", telugu="[...]", english="[music]"),
-            passage("01:00", "01:30", english="  "),
-            passage("01:30", "02:10"),
+            passage("01:00", "02:10"),
         )
-        assert len(kept(raw, self.SECOND)) == 1
+        assert [s.start_s for s in kept(raw, self.SECOND)] == [630.0]
 
     def test_an_end_time_slightly_past_the_clip_is_clamped(self) -> None:
         # Seen in real output: an 11:00 end on a 10:30 clip.
@@ -270,6 +293,54 @@ class TestParseWindow:
     def test_unusable_output_is_refused(self, raw: str) -> None:
         with pytest.raises(WindowParseError):
             parse(raw, self.FIRST)
+
+
+class TestStitch:
+    WINDOWS = plan_windows(1500)
+
+    def segments(self, window: Window, *spans: tuple[int, int]) -> tuple[Window, list[Any]]:
+        """Passages given in video seconds, as that window's model output would hold them."""
+        raw = output(
+            *(passage(at(a - window.clip_start_s), at(b - window.clip_start_s)) for a, b in spans)
+        )
+        return window, parse(raw, window)
+
+    def spans(self, stitched: list[Any]) -> list[tuple[float, float]]:
+        return [(s.start_s, s.end_s) for s in stitched]
+
+    def test_no_speech_is_lost_when_neighbours_cut_the_boundary_differently(self) -> None:
+        # The reviewer's case: a midpoint rule drops 580-630 from the first window and
+        # 570-620 from the second, losing 580-620 altogether.
+        first = self.segments(self.WINDOWS[0], (0, 580), (580, 630))
+        second = self.segments(self.WINDOWS[1], (570, 620), (620, 1230))
+        stitched = stitch([first, second])
+        assert self.spans(stitched) == [(0.0, 580.0), (580.0, 630.0), (620.0, 1230.0)]
+
+    def test_every_second_of_the_video_is_covered(self) -> None:
+        per_window = [
+            self.segments(self.WINDOWS[0], (0, 300), (300, 560), (560, 630)),
+            self.segments(self.WINDOWS[1], (570, 640), (640, 1190), (1190, 1230)),
+            self.segments(self.WINDOWS[2], (1170, 1210), (1210, 1500)),
+        ]
+        stitched = stitch(per_window)
+        covered = 0.0
+        for start, end in self.spans(stitched):
+            assert start <= covered
+            covered = max(covered, end)
+        assert covered == 1500.0
+
+    def test_a_passage_already_covered_is_not_repeated(self) -> None:
+        first = self.segments(self.WINDOWS[0], (0, 600), (600, 630))
+        second = self.segments(self.WINDOWS[1], (570, 600), (600, 1230))
+        assert self.spans(stitch([first, second])) == [(0.0, 600.0), (600.0, 1230.0)]
+
+    def test_order_of_windows_given_does_not_matter(self) -> None:
+        first = self.segments(self.WINDOWS[0], (0, 580), (580, 630))
+        second = self.segments(self.WINDOWS[1], (570, 620), (620, 1230))
+        assert stitch([second, first]) == stitch([first, second])
+
+    def test_nothing_in_gives_nothing_out(self) -> None:
+        assert stitch([]) == []
 
 
 class FakeTranscriber:
@@ -377,11 +448,66 @@ class TestIngestVideo:
         assert len(transcriber.calls) == 3
         assert not raw_path(tmp_path, "vid123", plan_windows(1500)[0]).exists()
 
-    def test_max_windows_limits_the_run(self, tmp_path: Path) -> None:
+    def test_max_windows_limits_new_calls_only(self, tmp_path: Path) -> None:
         transcriber = FakeTranscriber()
         report = self.run(tmp_path, transcriber, max_windows=1)
         assert transcriber.calls == [("vid123", "w000")]
-        assert report.windows_total == 1
+        assert (report.windows_total, report.windows_missing) == (3, 2)
+        again = FakeTranscriber()
+        report = self.run(tmp_path, again, max_windows=1)
+        assert again.calls == [("vid123", "w001")]
+        assert (report.windows_skipped, report.windows_missing) == (1, 1)
+
+    @pytest.mark.parametrize("limit", [0, 1])
+    def test_a_limited_rerun_keeps_every_stored_passage(self, tmp_path: Path, limit: int) -> None:
+        self.run(tmp_path, FakeTranscriber())
+        before = segments_path(tmp_path, "vid123").read_bytes()
+        again = FakeTranscriber()
+        report = self.run(tmp_path, again, max_windows=limit)
+        assert again.calls == []
+        assert report.segments == 6
+        assert segments_path(tmp_path, "vid123").read_bytes() == before
+
+    def test_a_run_with_nothing_stored_writes_no_segment_file(self, tmp_path: Path) -> None:
+        report = self.run(tmp_path, FakeTranscriber(), max_windows=0)
+        assert (report.segments, report.windows_missing) == (0, 3)
+        assert not segments_path(tmp_path, "vid123").exists()
+
+    def test_segments_are_labelled_with_what_produced_them(self, tmp_path: Path) -> None:
+        self.run(tmp_path, FakeTranscriber(), max_windows=1)
+        newer = TranscriptionSettings(model_id="newer-model", prompt_version="transcribe_v2")
+        ingest_video(
+            VIDEO,
+            settings=newer,
+            prompt="(prompt)",
+            transcriber=FakeTranscriber(),
+            data_dir=tmp_path,
+            transcript_version="test",
+        )
+        labels = {
+            (s.segment_id.split(":")[1], s.model_id, s.prompt_version)
+            for s in read_segments(segments_path(tmp_path, "vid123"))
+        }
+        assert labels == {
+            ("w000", "test-model", "transcribe_v1"),
+            ("w001", "newer-model", "transcribe_v2"),
+            ("w002", "newer-model", "transcribe_v2"),
+        }
+
+    def test_stored_output_for_a_different_clip_is_refused(self, tmp_path: Path) -> None:
+        self.run(tmp_path, FakeTranscriber())
+        shorter = TranscriptionSettings(
+            model_id="test-model", prompt_version="transcribe_v1", window_s=600, overlap_s=10
+        )
+        with pytest.raises(IngestError, match="stored output is for the clip"):
+            ingest_video(
+                VIDEO,
+                settings=shorter,
+                prompt="(prompt)",
+                transcriber=FakeTranscriber(),
+                data_dir=tmp_path,
+                transcript_version="test",
+            )
 
     def test_parallel_run_gives_the_same_segments(self, tmp_path: Path) -> None:
         self.run(tmp_path / "a", FakeTranscriber())
@@ -431,3 +557,98 @@ class TestManifest:
 
 def test_video_url() -> None:
     assert video_url("vid123") == "https://www.youtube.com/watch?v=vid123"
+
+
+class FakeUsage:
+    prompt_token_count = 60000
+    candidates_token_count = 5000
+    thoughts_token_count = 700
+
+
+class FakeResponse:
+    def __init__(self, text: str | None, usage: object | None = None) -> None:
+        self.text = text
+        self.usage_metadata = usage if usage is not None else FakeUsage()
+
+
+class FakeModels:
+    def __init__(self, outcomes: list[object]) -> None:
+        self.outcomes = outcomes
+        self.requests: list[dict[str, Any]] = []
+
+    def generate_content(self, **kwargs: Any) -> object:
+        self.requests.append(kwargs)
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+class FakeClient:
+    def __init__(self, *outcomes: object) -> None:
+        self.models = FakeModels(list(outcomes))
+
+
+class TestVertexTranscriber:
+    WINDOW = plan_windows(1500)[1]
+
+    @pytest.fixture
+    def sleeps(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+        recorded: list[float] = []
+        monkeypatch.setattr(time, "sleep", recorded.append)
+        return recorded
+
+    def test_sends_the_clip_by_url_and_offsets(self, sleeps: list[float]) -> None:
+        client = FakeClient(FakeResponse("{}"))
+        VertexTranscriber(client, "test-model").transcribe("vid123", self.WINDOW, "(prompt)")
+        (request,) = client.models.requests
+        assert request["model"] == "test-model"
+        clip, text = request["contents"][0].parts
+        assert clip.file_data.file_uri == "https://www.youtube.com/watch?v=vid123"
+        assert (clip.video_metadata.start_offset, clip.video_metadata.end_offset) == (
+            "570s",
+            "1230s",
+        )
+        assert text.text == "(prompt)"
+        assert request["config"].response_mime_type == "application/json"
+        assert request["config"].temperature == 0
+        assert sleeps == []
+
+    def test_counts_reasoning_tokens_as_output(self, sleeps: list[float]) -> None:
+        client = FakeClient(FakeResponse("{}"))
+        result = VertexTranscriber(client, "m").transcribe("vid123", self.WINDOW, "p")
+        assert (result.raw_json, result.input_tokens, result.output_tokens) == ("{}", 60000, 5700)
+
+    def test_missing_usage_counts_as_zero(self, sleeps: list[float]) -> None:
+        response = FakeResponse("{}")
+        response.usage_metadata = None
+        result = VertexTranscriber(FakeClient(response), "m").transcribe("vid123", self.WINDOW, "p")
+        assert (result.input_tokens, result.output_tokens) == (0, 0)
+
+    def test_recovers_after_failures_with_backoff(self, sleeps: list[float]) -> None:
+        client = FakeClient(RuntimeError("unavailable"), FakeResponse(None), FakeResponse("{}"))
+        result = VertexTranscriber(client, "m").transcribe("vid123", self.WINDOW, "p")
+        assert result.raw_json == "{}"
+        assert len(client.models.requests) == 3
+        assert sleeps == [10, 20]
+
+    def test_an_empty_response_is_a_failure(self, sleeps: list[float]) -> None:
+        client = FakeClient(*(FakeResponse("") for _ in range(ATTEMPTS)))
+        with pytest.raises(TranscriptionError, match="no result after"):
+            VertexTranscriber(client, "m").transcribe("vid123", self.WINDOW, "p")
+
+    def test_gives_up_after_the_last_attempt(self, sleeps: list[float]) -> None:
+        client = FakeClient(*(RuntimeError("unavailable") for _ in range(ATTEMPTS)))
+        with pytest.raises(TranscriptionError) as raised:
+            VertexTranscriber(client, "m").transcribe("vid123", self.WINDOW, "p")
+        assert isinstance(raised.value.__cause__, RuntimeError)
+        assert len(client.models.requests) == ATTEMPTS
+        assert len(sleeps) == ATTEMPTS - 1
+
+    def test_the_client_is_built_with_a_timeout(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        seen: dict[str, Any] = {}
+        monkeypatch.setattr(genai, "Client", lambda **kwargs: seen.update(kwargs))
+        transcribe_module.vertex_client("my-project")
+        assert seen["vertexai"] is True
+        assert seen["project"] == "my-project"
+        assert seen["http_options"].timeout == transcribe_module.TIMEOUT_MS

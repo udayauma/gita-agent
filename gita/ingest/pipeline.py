@@ -1,9 +1,10 @@
 """Ingest one video: transcribe each window once, then assemble its segments.
 
-Idempotent by construction (M-11). A window's raw model output is saved as soon as it
-arrives and is the record that the window is done; a rerun skips it and pays nothing.
-Segments are rebuilt from the saved raw output, so parsing can improve without a new
-model call.
+Idempotent by construction (M-11). A window's model output is saved, together with the
+settings and clip that produced it, as soon as it has passed the checks. A saved window
+is the record that the window is done: a rerun skips it and pays nothing. Segments are
+always rebuilt from every saved window, so a partial or limited run never discards work
+that an earlier run stored.
 """
 
 import json
@@ -14,12 +15,14 @@ from pathlib import Path
 from pydantic import Field
 
 from gita.files import write_atomically
-from gita.ingest.parse import WindowParseError, parse_window
+from gita.ingest.parse import WindowParseError, parse_window, stitch
 from gita.ingest.transcribe import Transcriber, WindowResult
 from gita.ingest.windows import Window, plan_windows
 from gita.models import Record, Segment
 
 logger = logging.getLogger(__name__)
+
+PARSE_ATTEMPTS = 3
 
 
 class Video(Record):
@@ -52,14 +55,29 @@ class Manifest(Record):
         raise KeyError(video_id)
 
 
+class StoredWindow(Record):
+    """One window's accepted output, with what produced it. Written once."""
+
+    result: WindowResult
+    model_id: str = Field(min_length=1)
+    prompt_version: str = Field(min_length=1)
+    clip_start_s: int = Field(ge=0)
+    clip_end_s: int = Field(gt=0)
+
+
 class IngestReport(Record):
     video_id: str
     windows_total: int
     windows_transcribed: int
     windows_skipped: int
+    windows_missing: int
     segments: int
     input_tokens: int
     output_tokens: int
+
+
+class IngestError(RuntimeError):
+    """Stored output does not fit the current plan and must not be silently reused."""
 
 
 def read_manifest(path: Path) -> Manifest:
@@ -74,23 +92,23 @@ def segments_path(data_dir: Path, video_id: str) -> Path:
     return data_dir / "segments" / f"{video_id}.jsonl"
 
 
-PARSE_ATTEMPTS = 3
-
-
 def _parse(
-    stored: WindowResult,
-    video: Video,
-    window: Window,
-    settings: TranscriptionSettings,
-    transcript_version: str,
+    stored: StoredWindow, video: Video, window: Window, transcript_version: str
 ) -> list[Segment]:
+    if (stored.clip_start_s, stored.clip_end_s) != (window.clip_start_s, window.clip_end_s):
+        raise IngestError(
+            f"{video.video_id} {window.name}: stored output is for the clip "
+            f"{stored.clip_start_s}-{stored.clip_end_s}s but the plan now says "
+            f"{window.clip_start_s}-{window.clip_end_s}s; move the old raw folder aside "
+            "and ingest this video again"
+        )
     return parse_window(
-        stored.raw_json,
+        stored.result.raw_json,
         window=window,
         video_id=video.video_id,
         source_id=video.source_id,
-        model_id=settings.model_id,
-        prompt_version=settings.prompt_version,
+        model_id=stored.model_id,
+        prompt_version=stored.prompt_version,
         transcript_version=transcript_version,
     )
 
@@ -112,8 +130,15 @@ def _transcribe_window(
     for attempt in range(1, PARSE_ATTEMPTS + 1):
         result = transcriber.transcribe(video.video_id, window, prompt)
         attempts.append(result)
+        stored = StoredWindow(
+            result=result,
+            model_id=settings.model_id,
+            prompt_version=settings.prompt_version,
+            clip_start_s=window.clip_start_s,
+            clip_end_s=window.clip_end_s,
+        )
         try:
-            _parse(result, video, window, settings, "check")
+            _parse(stored, video, window, "check")
         except WindowParseError as error:
             logger.warning("attempt %d of %d unusable: %s", attempt, PARSE_ATTEMPTS, error)
             if attempt == PARSE_ATTEMPTS:
@@ -121,7 +146,7 @@ def _transcribe_window(
             continue
         path = raw_path(data_dir, video.video_id, window)
         path.parent.mkdir(parents=True, exist_ok=True)
-        write_atomically(path, result.model_dump_json().encode("utf-8"))
+        write_atomically(path, stored.model_dump_json().encode("utf-8"))
         logger.info(
             "transcribed %s %s in %.0fs (%d tokens in, %d out)",
             video.video_id,
@@ -145,12 +170,14 @@ def ingest_video(
     max_windows: int | None = None,
     parallel: int = 1,
 ) -> IngestReport:
+    """Transcribe up to ``max_windows`` missing windows, then rebuild the segment file.
+
+    ``max_windows`` limits new model calls only. The segment file is always assembled
+    from every window that has stored output, including those from earlier runs.
+    """
     windows = plan_windows(video.duration_s, settings.window_s, settings.overlap_s)
-    if max_windows is not None:
-        windows = windows[:max_windows]
-    pending = [
-        window for window in windows if not raw_path(data_dir, video.video_id, window).exists()
-    ]
+    missing = [w for w in windows if not raw_path(data_dir, video.video_id, w).exists()]
+    pending = missing if max_windows is None else missing[: max(0, max_windows)]
 
     with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
         results = list(
@@ -162,19 +189,22 @@ def ingest_video(
             )
         )
 
-    segments: list[Segment] = []
+    per_window: list[tuple[Window, list[Segment]]] = []
     for window in windows:
-        stored = WindowResult.model_validate_json(
-            raw_path(data_dir, video.video_id, window).read_text(encoding="utf-8")
-        )
-        segments.extend(_parse(stored, video, window, settings, transcript_version))
-    segments.sort(key=lambda segment: segment.start_s)
-    write_segments(segments, segments_path(data_dir, video.video_id))
+        path = raw_path(data_dir, video.video_id, window)
+        if not path.exists():
+            continue
+        stored = StoredWindow.model_validate_json(path.read_text(encoding="utf-8"))
+        per_window.append((window, _parse(stored, video, window, transcript_version)))
+    segments = stitch(per_window)
+    if per_window:
+        write_segments(segments, segments_path(data_dir, video.video_id))
     return IngestReport(
         video_id=video.video_id,
         windows_total=len(windows),
         windows_transcribed=len(pending),
-        windows_skipped=len(windows) - len(pending),
+        windows_skipped=len(windows) - len(missing),
+        windows_missing=len(windows) - len(per_window),
         segments=len(segments),
         input_tokens=sum(r.input_tokens for attempts in results for r in attempts),
         output_tokens=sum(r.output_tokens for attempts in results for r in attempts),

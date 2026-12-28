@@ -10,7 +10,7 @@ from gita import __version__
 from gita.canon import CHAPTERS, build_snapshot, fetch_source, read_snapshot
 from gita.canon.loader import DEFAULT_TRANSLATOR, write_snapshot
 from gita.ingest.pipeline import ingest_video, read_manifest
-from gita.ingest.transcribe import VertexTranscriber
+from gita.ingest.transcribe import VertexTranscriber, vertex_client
 from gita.models import VerseRef
 
 DATA_DIR = Path("data")
@@ -65,7 +65,7 @@ def _ingest_video(args: argparse.Namespace) -> int:
     if not project:
         print("ingest: set --project or GCP_PROJECT_ID")
         return 2
-    transcriber = VertexTranscriber(project=project, model_id=settings.model_id)
+    transcriber = VertexTranscriber(vertex_client(project), model_id=settings.model_id)
     for video_id in args.video_ids:
         report = ingest_video(
             manifest.video(video_id),
@@ -79,7 +79,8 @@ def _ingest_video(args: argparse.Namespace) -> int:
         )
         print(
             f"ingest: {report.video_id}: {report.windows_transcribed} windows transcribed, "
-            f"{report.windows_skipped} already done, {report.segments} segments"
+            f"{report.windows_skipped} already done, {report.windows_missing} still missing, "
+            f"{report.segments} segments"
         )
         print(f"ingest: tokens this run: {report.input_tokens} in, {report.output_tokens} out")
     return 0
@@ -119,7 +120,12 @@ def build_parser() -> argparse.ArgumentParser:
     video.add_argument("--pack-dir", type=Path, default=PACK_DIR)
     video.add_argument("--project", default="", help="Google Cloud project (or GCP_PROJECT_ID)")
     video.add_argument("--transcript-version", required=True, help="a label, e.g. today's date")
-    video.add_argument("--max-windows", type=int, default=None, help="only the first N windows")
+    video.add_argument(
+        "--max-windows",
+        type=int,
+        default=None,
+        help="transcribe at most N missing windows this run",
+    )
     video.add_argument("--parallel", type=int, default=1, help="windows in flight at once")
     video.set_defaults(run=_ingest_video)
 
