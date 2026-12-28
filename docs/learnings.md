@@ -731,6 +731,27 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
   transcription is the wrong unit for reading; the fix was a second,
   cheap pass that regroups, not a return to long windows.
 - **Evidence.** `docs/mvp_spec.md` §6.7.
+## 2026-12-28 · A request that thinks for twenty minutes
+
+- **Observation.** Grouping one talk's clips into lessons worked in a
+  probe in under a minute. Run across all seventeen talks, the third
+  request hung for twenty minutes and ended with the connection reset.
+  A sixteen-clip slice of the same talk hung for nine. The same slice
+  with the model's hidden reasoning capped at 2,048 tokens answered in
+  three seconds. Even capped, an occasional request still stalled until
+  a two-minute timeout abandoned it and the retry went through.
+- **Lesson.** Unbounded reasoning is an unbounded cost and an unbounded
+  wait. Every model call in a pipeline needs three ceilings set on
+  purpose: output length, reasoning budget, and wall-clock time. The
+  defaults for all three assume someone is watching.
+- **Lesson.** Size the timeout to the work. Ten minutes was right for
+  transcribing two minutes of video and wrong for a text request that
+  should take seconds; a stuck call was being waited on for as long as
+  a slow one would have been.
+- **Lesson.** Because each talk's accepted grouping is saved as soon as
+  it passes its checks, every failed run still made progress, and the
+  fix could be tested by simply running again.
+- **Evidence.** `gita/compose/generate.py`, `gita/sequence/group.py`.
 
 ---
 

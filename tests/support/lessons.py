@@ -5,6 +5,7 @@ from typing import Any
 
 from gita.compose.lesson import Prompts, compose_lesson
 from gita.compose.render import render_html, render_text
+from gita.compose.talk import TalkPrompts, compose_talk_lesson
 from gita.models import LessonRecord, Segment, Verse, VerseRef
 from gita.retrieval.match import Candidate, Match
 
@@ -34,16 +35,19 @@ def segment(
     segment_id: str = "vid123:w007:00830",
     confidence: str = "high",
     transcript_version: str = "test",
+    refs: tuple[str, ...] = (),
+    start_s: float = 830,
 ) -> Segment:
     return Segment.model_validate(
         {
             "segment_id": segment_id,
             "source_id": "gita",
             "video_id": "vid123",
-            "start_s": 830,
-            "end_s": 970,
+            "start_s": start_s,
+            "end_s": start_s + 140,
             "telugu": "(invented telugu)",
             "english": "(invented passage in which he talks about duty at length)",
+            "verse_refs": [VerseRef.parse(r) for r in refs],
             "confidence": confidence,
             "model_id": "test-model",
             "prompt_version": "transcribe_v2",
@@ -114,13 +118,56 @@ TEACHER_NAME = "Sri Test Teacher"
 VIDEO_TITLES = {"vid123": "Invented talk, part 7"}
 
 
-def as_text(record: LessonRecord) -> str:
+def as_text(record: LessonRecord, total_lessons: int | None = None) -> str:
     return render_text(
-        record, honorific=HONORIFIC, teacher_name=TEACHER_NAME, video_titles=VIDEO_TITLES
+        record,
+        honorific=HONORIFIC,
+        teacher_name=TEACHER_NAME,
+        video_titles=VIDEO_TITLES,
+        total_lessons=total_lessons,
     )
 
 
 def as_html(record: LessonRecord) -> str:
     return render_html(
         record, honorific=HONORIFIC, teacher_name=TEACHER_NAME, video_titles=VIDEO_TITLES
+    )
+
+
+TALK_PROMPTS = TalkPrompts(
+    talk="CONDENSE THE STRETCH:\n{passage}",
+    compose=PROMPTS.compose,
+    question="ASK ABOUT:\n{teacher}",
+    version="v-test",
+)
+GOOD_STRETCH = " ".join(["He tells an invented story and gives its point."] * 20)
+
+
+def stretch(*refs_per_clip: tuple[str, ...]) -> list[Segment]:
+    """Consecutive invented clips; each argument lists the verses that clip names."""
+    return [
+        segment(f"vid123:w{n:03d}:{n * 120:05d}", refs=refs, start_s=n * 120)
+        for n, refs in enumerate(refs_per_clip or ((),))
+    ]
+
+
+def compose_talk(
+    generator: ScriptedGenerator,
+    segments: list[Segment] | None = None,
+    related: str | None = None,
+) -> LessonRecord | None:
+    return compose_talk_lesson(
+        lesson_no=7,
+        lesson_date=date(2026, 12, 29),
+        segments=stretch(()) if segments is None else segments,
+        # The invented canon has every verse except chapter 2 verses above 72.
+        verse_for=lambda ref: (
+            None if (ref.chapter, ref.verse > 72) == (2, True) else verse(str(ref))
+        ),
+        related=lambda ids: VerseRef.parse(related) if related else None,
+        prompts=TALK_PROMPTS,
+        generator=generator,
+        model_id="test-model",
+        canon_commit="abc1234def",
+        now=lambda: FIXED_NOW,
     )

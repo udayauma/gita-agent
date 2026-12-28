@@ -170,6 +170,8 @@ class TeacherPassage(Record):
     video_id: NonEmpty
     start_s: float = Field(ge=0)
     link: NonEmpty
+    # Where the stretch ends; set on talk-led lessons, which span several clips.
+    end_s: float | None = None
 
 
 class Provenance(Record):
@@ -181,14 +183,25 @@ class Provenance(Record):
     transcript_version: NonEmpty
 
 
+# Why a lesson shows the verses it shows.
+#   subject: the lesson is about this verse (verse-led lessons)
+#   cited:   the teacher recites or names it in this stretch of his talk
+#   related: the system chose it as close in meaning; he did not name it (M-14)
+#   none:    no verse is shown
+VerseSource = Literal["subject", "cited", "related", "none"]
+
+
 class LessonRecord(Record):
     """What was sent on one day. Written once, after the send, and never modified (M-10)."""
 
     lesson_id: NonEmpty
     lesson_date: date
     lesson_no: int = Field(ge=1)
-    verses: tuple[Verse, ...] = Field(min_length=1)
-    what_it_means: NonEmpty
+    verses: tuple[Verse, ...] = ()
+    verse_source: VerseSource = "subject"
+    # Verses he also refers to in this stretch that the lesson does not show in full.
+    also_cited: tuple[VerseRef, ...] = ()
+    what_it_means: str = ""
     question: NonEmpty
     teacher: TeacherPassage | None
     canon_only: bool
@@ -196,7 +209,55 @@ class LessonRecord(Record):
     sent_at: datetime
 
     @model_validator(mode="after")
-    def _canon_only_matches_teacher(self) -> Self:
+    def _is_coherent(self) -> Self:
         if self.canon_only != (self.teacher is None):
             raise ValueError("canon_only must be true exactly when there is no teacher passage")
+        if not self.verses and self.teacher is None:
+            raise ValueError("a lesson needs a verse or a teacher passage")
+        if (self.verse_source == "none") != (not self.verses):
+            raise ValueError("verse_source must be none exactly when no verse is shown")
+        if bool(self.what_it_means.strip()) != bool(self.verses):
+            raise ValueError("what_it_means is present exactly when a verse is shown")
+        if self.verse_source in ("cited", "related") and self.teacher is None:
+            raise ValueError("a cited or related verse belongs to a teacher passage")
+        if self.also_cited and self.verse_source != "cited":
+            raise ValueError("also_cited only accompanies cited verses")
         return self
+
+
+class TalkLesson(Record):
+    """One lesson in the talk sequence: a run of consecutive clips forming one thought.
+
+    Holds clip identifiers and an editor's note of a few words, never transcript text,
+    so the sequence can live in the repository (M-13).
+    """
+
+    lesson_no: int = Field(ge=1)
+    video_id: NonEmpty
+    segment_ids: tuple[NonEmpty, ...] = Field(min_length=1)
+    note: str = ""
+
+
+class TalkSequence(Record):
+    """Every lesson, in the order the teacher gave his talks (docs/mvp_spec.md 6.7)."""
+
+    pack_id: NonEmpty
+    prompt_version: NonEmpty
+    lessons: tuple[TalkLesson, ...] = ()
+
+    @model_validator(mode="after")
+    def _numbered_from_one_without_repeats(self) -> Self:
+        seen: set[str] = set()
+        for expected, lesson in enumerate(self.lessons, start=1):
+            if lesson.lesson_no != expected:
+                raise ValueError("lesson numbers must run from one without gaps")
+            for segment_id in lesson.segment_ids:
+                if segment_id in seen:
+                    raise ValueError(f"clip {segment_id} appears in two lessons")
+                seen.add(segment_id)
+        return self
+
+    def lesson(self, lesson_no: int) -> TalkLesson:
+        if not 1 <= lesson_no <= len(self.lessons):
+            raise KeyError(lesson_no)
+        return self.lessons[lesson_no - 1]

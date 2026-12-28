@@ -134,6 +134,12 @@ class TestSnapshotFile:
         assert read_snapshot(path) == snapshot
         assert "(invented sanskrit 2.47)" in path.read_text(encoding="utf-8")
 
+    def test_find_returns_none_for_a_verse_the_canon_lacks(self, tmp_path: Path) -> None:
+        snapshot = build_snapshot(write_source(tmp_path), translator=TRANSLATOR)
+        assert snapshot.find(VerseRef(chapter=2, verse=99)) is None
+        found = snapshot.find(VerseRef(chapter=2, verse=47))
+        assert found is not None and found.ref == VerseRef(chapter=2, verse=47)
+
     def test_unknown_verse_lookup_raises(self, tmp_path: Path) -> None:
         snapshot = build_snapshot(write_source(tmp_path), translator=TRANSLATOR)
         with pytest.raises(KeyError):

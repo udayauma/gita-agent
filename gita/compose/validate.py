@@ -29,6 +29,8 @@ MEANING_SENTENCES = (2, 4)
 MEANING_MAX_WORDS = 110
 QUESTION_MAX_WORDS = 40
 PARAPHRASE_WORDS = (80, 220)
+# A talk-led lesson condenses two to four clips, so it may run longer.
+STRETCH_WORDS = (110, 330)
 
 _SENTENCE_END = re.compile(r"[.!?]+(?:\s+|$)")
 
@@ -72,7 +74,7 @@ def _common(label: str, text: str) -> list[str]:
 def check_generated(what_it_means: str, question: str) -> list[str]:
     """Problems with the two generated parts; an empty list means they may be used."""
     problems: list[str] = []
-    meaning, asked = what_it_means.strip(), question.strip()
+    meaning = what_it_means.strip()
     if not meaning:
         problems.append("what it means is empty")
     else:
@@ -82,18 +84,24 @@ def check_generated(what_it_means: str, question: str) -> list[str]:
         if word_count(meaning) > MEANING_MAX_WORDS:
             problems.append(f"what it means is over {MEANING_MAX_WORDS} words")
         problems += _common("what it means", meaning)
-    if not asked:
-        problems.append("the question is empty")
-    else:
-        if not asked.endswith("?") or sentence_count(asked) != 1:
-            problems.append("the question is not a single question")
-        if word_count(asked) > QUESTION_MAX_WORDS:
-            problems.append(f"the question is over {QUESTION_MAX_WORDS} words")
-        problems += _common("the question", asked)
+    problems += check_question(question)
     return problems
 
 
-def check_paraphrase(paraphrase: str) -> list[str]:
+def check_question(question: str) -> list[str]:
+    """Problems with a question on its own, for a lesson that shows no verse."""
+    asked = question.strip()
+    if not asked:
+        return ["the question is empty"]
+    problems: list[str] = []
+    if not asked.endswith("?") or sentence_count(asked) != 1:
+        problems.append("the question is not a single question")
+    if word_count(asked) > QUESTION_MAX_WORDS:
+        problems.append(f"the question is over {QUESTION_MAX_WORDS} words")
+    return problems + _common("the question", asked)
+
+
+def check_paraphrase(paraphrase: str, limits: tuple[int, int] = PARAPHRASE_WORDS) -> list[str]:
     """Problems with the condensed teacher passage.
 
     Banned words are not checked here: this is his voice, and if he said "secret"
@@ -102,11 +110,8 @@ def check_paraphrase(paraphrase: str) -> list[str]:
     problems: list[str] = []
     text = paraphrase.strip()
     words = word_count(text)
-    if not PARAPHRASE_WORDS[0] <= words <= PARAPHRASE_WORDS[1]:
-        problems.append(
-            f"the teacher passage is {words} words, not "
-            f"{PARAPHRASE_WORDS[0]} to {PARAPHRASE_WORDS[1]}"
-        )
+    if not limits[0] <= words <= limits[1]:
+        problems.append(f"the teacher passage is {words} words, not {limits[0]} to {limits[1]}")
     if has_quotation_marks(text):
         problems.append("the teacher passage contains quotation marks")
     return problems

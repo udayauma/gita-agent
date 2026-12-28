@@ -1,0 +1,15 @@
+You are writing one part of a daily lesson for one adult learner. Below is a
+condensed passage from her teacher's discourse on the Bhagavad Gita. Write:
+
+question: one sentence, a question, that follows from his point and that she can
+carry through the day.
+
+Rules, and the reason for each:
+- Use only the passage. The lesson promises that nothing is added to what he said.
+- Ask; do not instruct. Do not assume anything about her life.
+- Do not use double quotation marks. Apostrophes are fine.
+- Never use these words or phrases: journey, unlock, empower, transform, awaken,
+  manifest, secret, ancient wisdom, life-changing, unleash.
+
+TEACHER'S PASSAGE:
+{teacher}

@@ -102,3 +102,31 @@ def find_passages(
     if similar:
         return Match(kind="similar", verses=refs, candidates=ranked(similar), threshold=threshold)
     return Match(kind="none", verses=refs, threshold=threshold)
+
+
+def related_verse(
+    segment_ids: Sequence[str],
+    *,
+    corpus: Corpus,
+    verse_embeddings: EmbeddingSet,
+    threshold: float,
+) -> tuple[VerseRef, float] | None:
+    """The one verse closest in meaning to a stretch of the talk, if close enough.
+
+    Used only when he names no verse there. The result is a suggestion by the system
+    and must be labelled as such wherever it is shown (M-14). Pass centred embeddings.
+    """
+    known = [segment_id for segment_id in segment_ids if segment_id in corpus.segments]
+    if not known or len(verse_embeddings) == 0:
+        return None
+    rows = [corpus.ids.index(segment_id) for segment_id in known]
+    stretch = corpus.vectors[rows].mean(axis=0)
+    norm = float(np.linalg.norm(stretch))
+    if norm == 0.0:
+        return None
+    scores = verse_embeddings.vectors @ (stretch / norm)
+    best = int(np.argmax(scores))
+    score = float(scores[best])
+    if score < threshold:
+        return None
+    return VerseRef.parse(verse_embeddings.ids[best]), round(score, 4)

@@ -10,14 +10,16 @@ from pathlib import Path
 from gita import __version__
 from gita.canon import CHAPTERS, build_snapshot, fetch_source, read_snapshot
 from gita.canon.loader import DEFAULT_TRANSLATOR, write_snapshot
-from gita.compose.generate import VertexGenerator
+from gita.compose.generate import REQUEST_TIMEOUT_MS, VertexGenerator
 from gita.compose.lesson import Prompts, compose_lesson
 from gita.compose.render import render_text
+from gita.compose.talk import TalkPrompts, compose_talk_lesson
 from gita.ingest.pipeline import Manifest, ingest_video, read_manifest, read_segments, segments_path
 from gita.ingest.transcribe import VertexTranscriber, vertex_client
 from gita.models import Segment, SequenceEntry, VerseRef
 from gita.retrieval.embed import EmbeddingSet, VertexEmbedder, build_embeddings
-from gita.retrieval.match import Corpus, find_passages
+from gita.retrieval.match import Corpus, find_passages, related_verse
+from gita.sequence.group import build_sequence, grouping_for_talk, read_sequence, write_sequence
 
 DATA_DIR = Path("data")
 PACK_DIR = Path("packs") / "chaganti-gita-telugu"
@@ -196,7 +198,9 @@ def _lesson_preview(args: argparse.Namespace) -> int:
         match=match,
         segment_for=corpus.segments.get,
         prompts=read_prompts(args.pack_dir, manifest.composition.prompt_version),
-        generator=VertexGenerator(vertex_client(project), manifest.composition.model_id),
+        generator=VertexGenerator(
+            vertex_client(project, timeout_ms=REQUEST_TIMEOUT_MS), manifest.composition.model_id
+        ),
         model_id=manifest.composition.model_id,
         canon_commit=snapshot.canon_commit,
     )
@@ -208,6 +212,124 @@ def _lesson_preview(args: argparse.Namespace) -> int:
             video_titles={video.video_id: video.title for video in manifest.videos},
         )
     )
+    return 0
+
+
+def sequence_path(pack_dir: Path) -> Path:
+    return pack_dir / "talk_sequence.json"
+
+
+def _sequence_draft(args: argparse.Namespace) -> int:
+    """Group every talk's clips into lessons and write the pack's talk sequence."""
+    manifest = read_manifest(args.pack_dir / "manifest.json")
+    project = args.project or os.environ.get("GCP_PROJECT_ID", "")
+    if not project:
+        print("sequence: set --project or GCP_PROJECT_ID")
+        return 2
+    version = manifest.composition.grouping_prompt_version
+    template = (args.pack_dir / "prompts" / f"group_{version}.txt").read_text(encoding="utf-8")
+    generator = VertexGenerator(
+        vertex_client(project, timeout_ms=REQUEST_TIMEOUT_MS), manifest.composition.model_id
+    )
+    talks = []
+    drafted = 0
+    for video in manifest.videos:
+        path = segments_path(args.data_dir, video.video_id)
+        if not path.exists():
+            print(f"sequence: {video.video_id} has no transcript yet; left out")
+            continue
+        segments = read_segments(path)
+        grouping, was_drafted = grouping_for_talk(
+            video.video_id,
+            segments,
+            prompt_template=template,
+            prompt_version=version,
+            generator=generator,
+            data_dir=args.data_dir,
+        )
+        drafted += was_drafted
+        talks.append((grouping, segments))
+    sequence = build_sequence(manifest.pack_id, version, talks)
+    write_sequence(sequence, sequence_path(args.pack_dir))
+    print(f"sequence: {len(sequence.lessons)} lessons from {len(talks)} talks ({drafted} drafted)")
+    return 0
+
+
+def _lesson_talk(args: argparse.Namespace) -> int:
+    """Compose talk-led lessons by number and print them. Nothing is sent or saved."""
+    manifest = read_manifest(args.pack_dir / "manifest.json")
+    project = args.project or os.environ.get("GCP_PROJECT_ID", "")
+    if not project:
+        print("lesson: set --project or GCP_PROJECT_ID")
+        return 2
+    sequence = read_sequence(sequence_path(args.pack_dir))
+    if any(not 1 <= number <= len(sequence.lessons) for number in args.numbers):
+        print(f"lesson: lesson numbers run from 1 to {len(sequence.lessons)}")
+        return 2
+    snapshot = read_snapshot(canon_snapshot_path(args.data_dir))
+    segments = {s.segment_id: s for s in _all_segments(manifest, args.data_dir)}
+    corpus = Corpus(
+        list(segments.values()),
+        EmbeddingSet.load(embeddings_dir(args.data_dir) / "passages.json").centred(),
+    )
+    verse_embeddings = EmbeddingSet.load(embeddings_dir(args.data_dir) / "verses.json").centred()
+    folder = args.pack_dir / "prompts"
+    version = manifest.composition.prompt_version
+    prompts = TalkPrompts(
+        talk=(folder / f"talk_{version}.txt").read_text(encoding="utf-8"),
+        compose=(folder / f"compose_{version}.txt").read_text(encoding="utf-8"),
+        question=(folder / f"question_{version}.txt").read_text(encoding="utf-8"),
+        version=version,
+    )
+    generator = VertexGenerator(
+        vertex_client(project, timeout_ms=REQUEST_TIMEOUT_MS), manifest.composition.model_id
+    )
+
+    def related(segment_ids: Sequence[str]) -> VerseRef | None:
+        found = related_verse(
+            segment_ids,
+            corpus=corpus,
+            verse_embeddings=verse_embeddings,
+            threshold=manifest.retrieval.similarity_threshold,
+        )
+        return found[0] if found else None
+
+    # Every clip of every requested lesson must be stored before anything is composed:
+    # a lesson missing its conclusion must not be printed as if it were whole.
+    for number in args.numbers:
+        missing = [i for i in sequence.lesson(number).segment_ids if i not in segments]
+        if missing:
+            print(
+                f"lesson {number}: {len(missing)} of its clips are not transcribed yet "
+                f"(first missing: {missing[0]}); ingest that talk and try again"
+            )
+            return 2
+
+    for number in args.numbers:
+        entry = sequence.lesson(number)
+        record = compose_talk_lesson(
+            lesson_no=number,
+            lesson_date=date.today(),
+            segments=[segments[i] for i in entry.segment_ids],
+            verse_for=snapshot.find,
+            related=related,
+            prompts=prompts,
+            generator=generator,
+            model_id=manifest.composition.model_id,
+            canon_commit=snapshot.canon_commit,
+        )
+        if record is None:
+            print(f"lesson {number}: no teaching in this stretch; it would be skipped\n")
+            continue
+        print(
+            render_text(
+                record,
+                honorific=manifest.teacher_honorific,
+                teacher_name=manifest.teacher,
+                video_titles={video.video_id: video.title for video in manifest.videos},
+                total_lessons=len(sequence.lessons),
+            )
+        )
     return 0
 
 
@@ -276,6 +398,25 @@ def build_parser() -> argparse.ArgumentParser:
     preview.add_argument("--pack-dir", type=Path, default=PACK_DIR)
     preview.add_argument("--project", default="", help="Google Cloud project (or GCP_PROJECT_ID)")
     preview.set_defaults(run=_lesson_preview)
+
+    talk = lesson_commands.add_parser(
+        "talk", help="compose and print talk-led lessons by number; sends nothing"
+    )
+    talk.add_argument("numbers", nargs="+", type=int, metavar="LESSON_NO")
+    talk.add_argument("--pack-dir", type=Path, default=PACK_DIR)
+    talk.add_argument("--project", default="", help="Google Cloud project (or GCP_PROJECT_ID)")
+    talk.set_defaults(run=_lesson_talk)
+
+    sequence = commands.add_parser("sequence", help="the order of lessons through his talks")
+    sequence_commands = sequence.add_subparsers(
+        dest="sequence_command", metavar="<action>", required=True
+    )
+    draft = sequence_commands.add_parser(
+        "draft", help="group each talk's clips into lessons and write the talk sequence"
+    )
+    draft.add_argument("--pack-dir", type=Path, default=PACK_DIR)
+    draft.add_argument("--project", default="", help="Google Cloud project (or GCP_PROJECT_ID)")
+    draft.set_defaults(run=_sequence_draft)
 
     return parser
 

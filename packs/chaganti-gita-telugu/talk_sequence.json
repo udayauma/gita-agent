@@ -1,0 +1,1768 @@
+{
+ "pack_id": "chaganti-gita-telugu",
+ "prompt_version": "v1",
+ "lessons": [
+  {
+   "lesson_no": 1,
+   "video_id": "RqyK89v_ZWo",
+   "segment_ids": [
+    "RqyK89v_ZWo:w001:00110",
+    "RqyK89v_ZWo:w002:00230"
+   ],
+   "note": "Krishna as universal guru to individual seeker"
+  },
+  {
+   "lesson_no": 2,
+   "video_id": "RqyK89v_ZWo",
+   "segment_ids": [
+    "RqyK89v_ZWo:w003:00350",
+    "RqyK89v_ZWo:w004:00470",
+    "RqyK89v_ZWo:w005:00590"
+   ],
+   "note": "Upanishads as cows and Krishna as milkman"
+  },
+  {
+   "lesson_no": 3,
+   "video_id": "RqyK89v_ZWo",
+   "segment_ids": [
+    "RqyK89v_ZWo:w006:00710",
+    "RqyK89v_ZWo:w007:00830"
+   ],
+   "note": "Arjuna as calf and drinkers of Gita"
+  },
+  {
+   "lesson_no": 4,
+   "video_id": "RqyK89v_ZWo",
+   "segment_ids": [
+    "RqyK89v_ZWo:w008:00950",
+    "RqyK89v_ZWo:w009:01070",
+    "RqyK89v_ZWo:w010:01190",
+    "RqyK89v_ZWo:w011:01310"
+   ],
+   "note": "The four redeemers: Ganga, Gita, Gayatri, Govinda"
+  },
+  {
+   "lesson_no": 5,
+   "video_id": "RqyK89v_ZWo",
+   "segment_ids": [
+    "RqyK89v_ZWo:w012:01430",
+    "RqyK89v_ZWo:w013:01550"
+   ],
+   "note": "The true meaning and authority of dharma"
+  },
+  {
+   "lesson_no": 6,
+   "video_id": "RqyK89v_ZWo",
+   "segment_ids": [
+    "RqyK89v_ZWo:w014:01670",
+    "RqyK89v_ZWo:w015:01790",
+    "RqyK89v_ZWo:w016:01910",
+    "RqyK89v_ZWo:w017:02030"
+   ],
+   "note": "Arjuna's despondency and refusal to fight"
+  },
+  {
+   "lesson_no": 7,
+   "video_id": "RqyK89v_ZWo",
+   "segment_ids": [
+    "RqyK89v_ZWo:w018:02150",
+    "RqyK89v_ZWo:w019:02270"
+   ],
+   "note": "Yoga as skill in performing one's duty"
+  },
+  {
+   "lesson_no": 8,
+   "video_id": "RqyK89v_ZWo",
+   "segment_ids": [
+    "RqyK89v_ZWo:w020:02390",
+    "RqyK89v_ZWo:w021:02510",
+    "RqyK89v_ZWo:w022:02630"
+   ],
+   "note": "Diagnosing the root cause of worldly delusion"
+  },
+  {
+   "lesson_no": 9,
+   "video_id": "RqyK89v_ZWo",
+   "segment_ids": [
+    "RqyK89v_ZWo:w023:02750",
+    "RqyK89v_ZWo:w024:02870",
+    "RqyK89v_ZWo:w025:02990"
+   ],
+   "note": "Arjuna's surrender as disciple to the Guru"
+  },
+  {
+   "lesson_no": 10,
+   "video_id": "RqyK89v_ZWo",
+   "segment_ids": [
+    "RqyK89v_ZWo:w026:03110",
+    "RqyK89v_ZWo:w027:03230",
+    "RqyK89v_ZWo:w028:03350",
+    "RqyK89v_ZWo:w029:03470"
+   ],
+   "note": "Krishna's first teaching: wise do not grieve"
+  },
+  {
+   "lesson_no": 11,
+   "video_id": "h_S4Q7A6qjI",
+   "segment_ids": [
+    "h_S4Q7A6qjI:w001:00110",
+    "h_S4Q7A6qjI:w002:00230",
+    "h_S4Q7A6qjI:w003:00350"
+   ],
+   "note": "Casting off petty weakness of heart"
+  },
+  {
+   "lesson_no": 12,
+   "video_id": "h_S4Q7A6qjI",
+   "segment_ids": [
+    "h_S4Q7A6qjI:w004:00470",
+    "h_S4Q7A6qjI:w005:00590"
+   ],
+   "note": "Gross body versus subtle mind"
+  },
+  {
+   "lesson_no": 13,
+   "video_id": "h_S4Q7A6qjI",
+   "segment_ids": [
+    "h_S4Q7A6qjI:w006:00710",
+    "h_S4Q7A6qjI:w007:00830"
+   ],
+   "note": "Paramacharya and the power of pure mind"
+  },
+  {
+   "lesson_no": 14,
+   "video_id": "h_S4Q7A6qjI",
+   "segment_ids": [
+    "h_S4Q7A6qjI:w008:00950",
+    "h_S4Q7A6qjI:w009:01070",
+    "h_S4Q7A6qjI:w010:01190"
+   ],
+   "note": "Living Vedanta through the purified mind"
+  },
+  {
+   "lesson_no": 15,
+   "video_id": "h_S4Q7A6qjI",
+   "segment_ids": [
+    "h_S4Q7A6qjI:w011:01310",
+    "h_S4Q7A6qjI:w012:01430",
+    "h_S4Q7A6qjI:w013:01550"
+   ],
+   "note": "Using the body as a raft for crossing"
+  },
+  {
+   "lesson_no": 16,
+   "video_id": "h_S4Q7A6qjI",
+   "segment_ids": [
+    "h_S4Q7A6qjI:w014:01670",
+    "h_S4Q7A6qjI:w015:01790",
+    "h_S4Q7A6qjI:w016:01910",
+    "h_S4Q7A6qjI:w017:02030"
+   ],
+   "note": "Grief destroys courage while enthusiasm empowers action"
+  },
+  {
+   "lesson_no": 17,
+   "video_id": "h_S4Q7A6qjI",
+   "segment_ids": [
+    "h_S4Q7A6qjI:w018:02150",
+    "h_S4Q7A6qjI:w019:02270",
+    "h_S4Q7A6qjI:w020:02390",
+    "h_S4Q7A6qjI:w021:02510"
+   ],
+   "note": "Adhering strictly to one's own svadharma"
+  },
+  {
+   "lesson_no": 18,
+   "video_id": "h_S4Q7A6qjI",
+   "segment_ids": [
+    "h_S4Q7A6qjI:w022:02630",
+    "h_S4Q7A6qjI:w023:02750",
+    "h_S4Q7A6qjI:w024:02870"
+   ],
+   "note": "The indwelling Self distinct from the body"
+  },
+  {
+   "lesson_no": 19,
+   "video_id": "h_S4Q7A6qjI",
+   "segment_ids": [
+    "h_S4Q7A6qjI:w025:02990",
+    "h_S4Q7A6qjI:w026:03110",
+    "h_S4Q7A6qjI:w027:03230",
+    "h_S4Q7A6qjI:w028:03350"
+   ],
+   "note": "The changeless witness through all bodily stages"
+  },
+  {
+   "lesson_no": 20,
+   "video_id": "h_S4Q7A6qjI",
+   "segment_ids": [
+    "h_S4Q7A6qjI:w029:03470",
+    "h_S4Q7A6qjI:w030:03590",
+    "h_S4Q7A6qjI:w031:03710",
+    "h_S4Q7A6qjI:w032:03830"
+   ],
+   "note": "Attaining another body without fear of death"
+  },
+  {
+   "lesson_no": 21,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w001:00110",
+    "hgYk4yjgF3c:w002:00230"
+   ],
+   "note": "Advaita addresses the root of Arjuna's delusion."
+  },
+  {
+   "lesson_no": 22,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w003:00350",
+    "hgYk4yjgF3c:w004:00470",
+    "hgYk4yjgF3c:w005:00590"
+   ],
+   "note": "Continuous change means death begins at birth."
+  },
+  {
+   "lesson_no": 23,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w006:00710",
+    "hgYk4yjgF3c:w007:00830",
+    "hgYk4yjgF3c:w008:00950",
+    "hgYk4yjgF3c:w009:01070"
+   ],
+   "note": "Why God removes past-life memories at birth."
+  },
+  {
+   "lesson_no": 24,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w010:01190",
+    "hgYk4yjgF3c:w011:01310",
+    "hgYk4yjgF3c:w012:01430"
+   ],
+   "note": "Departing in yoga versus being trapped by attachments."
+  },
+  {
+   "lesson_no": 25,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w013:01550",
+    "hgYk4yjgF3c:w014:01670",
+    "hgYk4yjgF3c:w015:01790",
+    "hgYk4yjgF3c:w016:01910"
+   ],
+   "note": "Our own actions and intellect determine our rebirth."
+  },
+  {
+   "lesson_no": 26,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w017:02030",
+    "hgYk4yjgF3c:w018:02150",
+    "hgYk4yjgF3c:w019:02270",
+    "hgYk4yjgF3c:w020:02390"
+   ],
+   "note": "The mind's restive nature and sensory habits."
+  },
+  {
+   "lesson_no": 27,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w021:02510",
+    "hgYk4yjgF3c:w022:02630",
+    "hgYk4yjgF3c:w023:02750",
+    "hgYk4yjgF3c:w024:02870"
+   ],
+   "note": "How the mind records desires and withdraws."
+  },
+  {
+   "lesson_no": 28,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w025:02990",
+    "hgYk4yjgF3c:w026:03110",
+    "hgYk4yjgF3c:w027:03230"
+   ],
+   "note": "Arta-chinta and raudra-chinta cause animal rebirths."
+  },
+  {
+   "lesson_no": 29,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w028:03350",
+    "hgYk4yjgF3c:w029:03470",
+    "hgYk4yjgF3c:w030:03590"
+   ],
+   "note": "Shukla-chinta and dhanya-chinta lead to liberation."
+  },
+  {
+   "lesson_no": 30,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w031:03710",
+    "hgYk4yjgF3c:w032:03830",
+    "hgYk4yjgF3c:w033:03950"
+   ],
+   "note": "Cultivating steadfastness and dedicating actions to God."
+  },
+  {
+   "lesson_no": 31,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w034:04070",
+    "hgYk4yjgF3c:w035:04190",
+    "hgYk4yjgF3c:w036:04310"
+   ],
+   "note": "Using our brief human lifespan for spiritual study."
+  },
+  {
+   "lesson_no": 32,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w037:04430"
+   ],
+   "note": "Exhausting past sins and closing prayer."
+  },
+  {
+   "lesson_no": 33,
+   "video_id": "hgYk4yjgF3c",
+   "segment_ids": [
+    "hgYk4yjgF3c:w038:04550"
+   ],
+   "note": "Using God-given power for good or evil."
+  },
+  {
+   "lesson_no": 34,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w000:00000",
+    "zr_2V7s_RjI:w001:00110",
+    "zr_2V7s_RjI:w002:00230"
+   ],
+   "note": "Soul wears and discards body like clothes"
+  },
+  {
+   "lesson_no": 35,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w003:00350",
+    "zr_2V7s_RjI:w004:00470",
+    "zr_2V7s_RjI:w005:00590"
+   ],
+   "note": "Soul independently casts off and takes bodies"
+  },
+  {
+   "lesson_no": 36,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w006:00710",
+    "zr_2V7s_RjI:w007:00830"
+   ],
+   "note": "Karma determines bodily rebirth to experience fruits"
+  },
+  {
+   "lesson_no": 37,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w008:00950",
+    "zr_2V7s_RjI:w009:01070",
+    "zr_2V7s_RjI:w010:01190"
+   ],
+   "note": "Ishvara measures lifespan based on individual karma"
+  },
+  {
+   "lesson_no": 38,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w011:01310",
+    "zr_2V7s_RjI:w012:01430",
+    "zr_2V7s_RjI:w013:01550"
+   ],
+   "note": "Human birth enables earning merit or sin"
+  },
+  {
+   "lesson_no": 39,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w014:01670",
+    "zr_2V7s_RjI:w015:01790",
+    "zr_2V7s_RjI:w016:01910"
+   ],
+   "note": "Mental karma shapes future embodiments and duties"
+  },
+  {
+   "lesson_no": 40,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w017:02030",
+    "zr_2V7s_RjI:w018:02150",
+    "zr_2V7s_RjI:w019:02270"
+   ],
+   "note": "The true witness self outlasts bodily change"
+  },
+  {
+   "lesson_no": 41,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w020:02390",
+    "zr_2V7s_RjI:w021:02510",
+    "zr_2V7s_RjI:w022:02630"
+   ],
+   "note": "The soul's post-mortem dispassion and rebirth"
+  },
+  {
+   "lesson_no": 42,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w023:02750",
+    "zr_2V7s_RjI:w024:02870",
+    "zr_2V7s_RjI:w025:02990"
+   ],
+   "note": "The ordeal of birth and human opportunity"
+  },
+  {
+   "lesson_no": 43,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w026:03110",
+    "zr_2V7s_RjI:w027:03230"
+   ],
+   "note": "Seeing the one indivisible self in all"
+  },
+  {
+   "lesson_no": 44,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w028:03350",
+    "zr_2V7s_RjI:w029:03470",
+    "zr_2V7s_RjI:w030:03590"
+   ],
+   "note": "Performing duty without grieving over unavoidable death"
+  },
+  {
+   "lesson_no": 45,
+   "video_id": "zr_2V7s_RjI",
+   "segment_ids": [
+    "zr_2V7s_RjI:w031:03710",
+    "zr_2V7s_RjI:w032:03830",
+    "zr_2V7s_RjI:w033:03950"
+   ],
+   "note": "Dispelling bodily fear through knowledge like rope-snake"
+  },
+  {
+   "lesson_no": 46,
+   "video_id": "d3GRVUf4CoA",
+   "segment_ids": [
+    "d3GRVUf4CoA:w000:00000",
+    "d3GRVUf4CoA:w001:00110",
+    "d3GRVUf4CoA:w002:00230"
+   ],
+   "note": "Atman is untouched by the five elements"
+  },
+  {
+   "lesson_no": 47,
+   "video_id": "d3GRVUf4CoA",
+   "segment_ids": [
+    "d3GRVUf4CoA:w003:00350",
+    "d3GRVUf4CoA:w004:00470",
+    "d3GRVUf4CoA:w005:00590"
+   ],
+   "note": "Five elements depend on luminous Atman"
+  },
+  {
+   "lesson_no": 48,
+   "video_id": "d3GRVUf4CoA",
+   "segment_ids": [
+    "d3GRVUf4CoA:w006:00710",
+    "d3GRVUf4CoA:w007:00830",
+    "d3GRVUf4CoA:w008:00950"
+   ],
+   "note": "Story of fake sister and beginningless truth"
+  },
+  {
+   "lesson_no": 49,
+   "video_id": "d3GRVUf4CoA",
+   "segment_ids": [
+    "d3GRVUf4CoA:w009:01070",
+    "d3GRVUf4CoA:w010:01190",
+    "d3GRVUf4CoA:w011:01310"
+   ],
+   "note": "Analogy of cleaning the golden vessel"
+  },
+  {
+   "lesson_no": 50,
+   "video_id": "d3GRVUf4CoA",
+   "segment_ids": [
+    "d3GRVUf4CoA:w012:01430",
+    "d3GRVUf4CoA:w013:01550",
+    "d3GRVUf4CoA:w014:01670"
+   ],
+   "note": "Abiding as the witness of three states"
+  },
+  {
+   "lesson_no": 51,
+   "video_id": "d3GRVUf4CoA",
+   "segment_ids": [
+    "d3GRVUf4CoA:w015:01790",
+    "d3GRVUf4CoA:w016:01910",
+    "d3GRVUf4CoA:w017:02030"
+   ],
+   "note": "Universe exists within, revealed by guru"
+  },
+  {
+   "lesson_no": 52,
+   "video_id": "HzwrlbTg6_s",
+   "segment_ids": [
+    "HzwrlbTg6_s:w000:00000",
+    "HzwrlbTg6_s:w001:00110",
+    "HzwrlbTg6_s:w002:00230"
+   ],
+   "note": "Divine parents: Shiva's tandavam and Devi's lasyam."
+  },
+  {
+   "lesson_no": 53,
+   "video_id": "HzwrlbTg6_s",
+   "segment_ids": [
+    "HzwrlbTg6_s:w003:00350",
+    "HzwrlbTg6_s:w004:00470",
+    "HzwrlbTg6_s:w005:00590"
+   ],
+   "note": "Manifestation of navarasas through eyes and movement."
+  },
+  {
+   "lesson_no": 54,
+   "video_id": "HzwrlbTg6_s",
+   "segment_ids": [
+    "HzwrlbTg6_s:w006:00710",
+    "HzwrlbTg6_s:w007:00830"
+   ],
+   "note": "Contrasting shringara and bibhatsa rasas."
+  },
+  {
+   "lesson_no": 55,
+   "video_id": "HzwrlbTg6_s",
+   "segment_ids": [
+    "HzwrlbTg6_s:w008:00950",
+    "HzwrlbTg6_s:w009:01070",
+    "HzwrlbTg6_s:w010:01190"
+   ],
+   "note": "Parvati's grief and burning in yogagni."
+  },
+  {
+   "lesson_no": 56,
+   "video_id": "HzwrlbTg6_s",
+   "segment_ids": [
+    "HzwrlbTg6_s:w011:01310"
+   ],
+   "note": "Depicting karuna rasa in Manmatha's revival."
+  },
+  {
+   "lesson_no": 57,
+   "video_id": "HzwrlbTg6_s",
+   "segment_ids": [
+    "HzwrlbTg6_s:w012:01430",
+    "HzwrlbTg6_s:w013:01550",
+    "HzwrlbTg6_s:w014:01670",
+    "HzwrlbTg6_s:w015:01790"
+   ],
+   "note": "Hasya rasa: companions tease Shiva's bridal form."
+  },
+  {
+   "lesson_no": 58,
+   "video_id": "HzwrlbTg6_s",
+   "segment_ids": [
+    "HzwrlbTg6_s:w016:01910",
+    "HzwrlbTg6_s:w017:02030"
+   ],
+   "note": "Pure shringara rasa between Parvati and Shiva."
+  },
+  {
+   "lesson_no": 59,
+   "video_id": "HzwrlbTg6_s",
+   "segment_ids": [
+    "HzwrlbTg6_s:w018:02150",
+    "HzwrlbTg6_s:w019:02270"
+   ],
+   "note": "Portraying bhayanaka and adbhuta rasas."
+  },
+  {
+   "lesson_no": 60,
+   "video_id": "HzwrlbTg6_s",
+   "segment_ids": [
+    "HzwrlbTg6_s:w020:02390",
+    "HzwrlbTg6_s:w021:02510"
+   ],
+   "note": "Raudra, vira, and concluding with vatsalya."
+  },
+  {
+   "lesson_no": 61,
+   "video_id": "HzwrlbTg6_s",
+   "segment_ids": [
+    "HzwrlbTg6_s:w022:02630",
+    "HzwrlbTg6_s:w023:02750"
+   ],
+   "note": "Scriptural critique of the title 'Bhamini'."
+  },
+  {
+   "lesson_no": 62,
+   "video_id": "zUnWrFmviK0",
+   "segment_ids": [
+    "zUnWrFmviK0:w000:00000",
+    "zUnWrFmviK0:w001:00110",
+    "zUnWrFmviK0:w002:00230"
+   ],
+   "note": "Sanatana Dharma provides remedies for bodily identification"
+  },
+  {
+   "lesson_no": 63,
+   "video_id": "zUnWrFmviK0",
+   "segment_ids": [
+    "zUnWrFmviK0:w003:00350",
+    "zUnWrFmviK0:w004:00470",
+    "zUnWrFmviK0:w005:00590"
+   ],
+   "note": "Yoga-sthah kuru karmani means following varnashrama-dharma"
+  },
+  {
+   "lesson_no": 64,
+   "video_id": "zUnWrFmviK0",
+   "segment_ids": [
+    "zUnWrFmviK0:w006:00710",
+    "zUnWrFmviK0:w007:00830"
+   ],
+   "note": "Life and spiritual upliftment require following rules"
+  },
+  {
+   "lesson_no": 65,
+   "video_id": "zUnWrFmviK0",
+   "segment_ids": [
+    "zUnWrFmviK0:w008:00950",
+    "zUnWrFmviK0:w009:01070",
+    "zUnWrFmviK0:w010:01190"
+   ],
+   "note": "Each ashrama has its own specific duties"
+  },
+  {
+   "lesson_no": 66,
+   "video_id": "zUnWrFmviK0",
+   "segment_ids": [
+    "zUnWrFmviK0:w011:01310",
+    "zUnWrFmviK0:w012:01430",
+    "zUnWrFmviK0:w013:01550"
+   ],
+   "note": "Householder life is a valid spiritual path"
+  },
+  {
+   "lesson_no": 67,
+   "video_id": "zUnWrFmviK0",
+   "segment_ids": [
+    "zUnWrFmviK0:w014:01670",
+    "zUnWrFmviK0:w015:01790",
+    "zUnWrFmviK0:w016:01910"
+   ],
+   "note": "Living strictly according to one's own ashrama"
+  },
+  {
+   "lesson_no": 68,
+   "video_id": "zUnWrFmviK0",
+   "segment_ids": [
+    "zUnWrFmviK0:w017:02030",
+    "zUnWrFmviK0:w018:02150",
+    "zUnWrFmviK0:w019:02270"
+   ],
+   "note": "Accepting scriptural authority and transitioning through ashramas"
+  },
+  {
+   "lesson_no": 69,
+   "video_id": "zUnWrFmviK0",
+   "segment_ids": [
+    "zUnWrFmviK0:w020:02390",
+    "zUnWrFmviK0:w021:02510",
+    "zUnWrFmviK0:w022:02630"
+   ],
+   "note": "Performing timely duties as ordained by scripture"
+  },
+  {
+   "lesson_no": 70,
+   "video_id": "zUnWrFmviK0",
+   "segment_ids": [
+    "zUnWrFmviK0:w023:02750",
+    "zUnWrFmviK0:w024:02870"
+   ],
+   "note": "Performing duty without expecting fruits brings freedom"
+  },
+  {
+   "lesson_no": 71,
+   "video_id": "zUnWrFmviK0",
+   "segment_ids": [
+    "zUnWrFmviK0:w025:02990",
+    "zUnWrFmviK0:w026:03110",
+    "zUnWrFmviK0:w027:03230"
+   ],
+   "note": "Nishkama karma and equanimity as true yoga"
+  },
+  {
+   "lesson_no": 72,
+   "video_id": "zUnWrFmviK0",
+   "segment_ids": [
+    "zUnWrFmviK0:w035:04190"
+   ],
+   "note": "One's own duty is superior to another's"
+  },
+  {
+   "lesson_no": 73,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w000:00000",
+    "KmEaJUZmOgM:w001:00110",
+    "KmEaJUZmOgM:w002:00230"
+   ],
+   "note": "Skill in action and nature's Ishvara regulation"
+  },
+  {
+   "lesson_no": 74,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w003:00350",
+    "KmEaJUZmOgM:w004:00470",
+    "KmEaJUZmOgM:w005:00590"
+   ],
+   "note": "Breath as happiness and practicing non-hoarding aparigraha"
+  },
+  {
+   "lesson_no": 75,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w006:00710",
+    "KmEaJUZmOgM:w007:00830"
+   ],
+   "note": "Dexterity in forbidden actions is not yoga"
+  },
+  {
+   "lesson_no": 76,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w008:00950",
+    "KmEaJUZmOgM:w009:01070",
+    "KmEaJUZmOgM:w010:01190"
+   ],
+   "note": "Performing Vedic duties vs misguided clever shortcuts"
+  },
+  {
+   "lesson_no": 77,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w011:01310",
+    "KmEaJUZmOgM:w012:01430",
+    "KmEaJUZmOgM:w013:01550"
+   ],
+   "note": "True discipleship requires unwavering faith and focus"
+  },
+  {
+   "lesson_no": 78,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w014:01670",
+    "KmEaJUZmOgM:w015:01790",
+    "KmEaJUZmOgM:w016:01910"
+   ],
+   "note": "Shraddha in scriptures rather than seeking crowds"
+  },
+  {
+   "lesson_no": 79,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w017:02030",
+    "KmEaJUZmOgM:w018:02150"
+   ],
+   "note": "Exerting difficult effort to keep one's word"
+  },
+  {
+   "lesson_no": 80,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w019:02270",
+    "KmEaJUZmOgM:w020:02390",
+    "KmEaJUZmOgM:w021:02510"
+   ],
+   "note": "Living righteously like Appalacharya rather than adharma"
+  },
+  {
+   "lesson_no": 81,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w022:02630",
+    "KmEaJUZmOgM:w023:02750",
+    "KmEaJUZmOgM:w024:02870",
+    "KmEaJUZmOgM:w025:02990"
+   ],
+   "note": "Acting without desire for fruits like cashiers"
+  },
+  {
+   "lesson_no": 82,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w026:03110",
+    "KmEaJUZmOgM:w027:03230",
+    "KmEaJUZmOgM:w028:03350"
+   ],
+   "note": "Rama's karmayoga in accepting exile without desire"
+  },
+  {
+   "lesson_no": 83,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w029:03470",
+    "KmEaJUZmOgM:w030:03590",
+    "KmEaJUZmOgM:w031:03710"
+   ],
+   "note": "Accepting all results as Ishvara's protective prasada"
+  },
+  {
+   "lesson_no": 84,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w032:03830",
+    "KmEaJUZmOgM:w033:03950",
+    "KmEaJUZmOgM:w034:04070"
+   ],
+   "note": "Seeing God's benevolent will in unexpected obstacles"
+  },
+  {
+   "lesson_no": 85,
+   "video_id": "KmEaJUZmOgM",
+   "segment_ids": [
+    "KmEaJUZmOgM:w035:04190"
+   ],
+   "note": "Daily Gita study liberates from death's fear"
+  },
+  {
+   "lesson_no": 86,
+   "video_id": "XqJDNbDBaZM",
+   "segment_ids": [
+    "XqJDNbDBaZM:w000:00000",
+    "XqJDNbDBaZM:w001:00110",
+    "XqJDNbDBaZM:w002:00230"
+   ],
+   "note": "Bhagavad Gita's greatness and Arjuna's despair"
+  },
+  {
+   "lesson_no": 87,
+   "video_id": "XqJDNbDBaZM",
+   "segment_ids": [
+    "XqJDNbDBaZM:w003:00350",
+    "XqJDNbDBaZM:w004:00470"
+   ],
+   "note": "Dispelling Arjuna's delusion leading to Bhakti Yoga"
+  },
+  {
+   "lesson_no": 88,
+   "video_id": "XqJDNbDBaZM",
+   "segment_ids": [
+    "XqJDNbDBaZM:w005:00590",
+    "XqJDNbDBaZM:w006:00710",
+    "XqJDNbDBaZM:w007:00830"
+   ],
+   "note": "Understanding manifest and unmanifest forms of Brahman"
+  },
+  {
+   "lesson_no": 89,
+   "video_id": "XqJDNbDBaZM",
+   "segment_ids": [
+    "XqJDNbDBaZM:w008:00950",
+    "XqJDNbDBaZM:w009:01070"
+   ],
+   "note": "Arjuna queries: form worship or formless worship"
+  },
+  {
+   "lesson_no": 90,
+   "video_id": "n19D_W3cl_k",
+   "segment_ids": [
+    "n19D_W3cl_k:w000:00000",
+    "n19D_W3cl_k:w001:00110",
+    "n19D_W3cl_k:w002:00230"
+   ],
+   "note": "Arjuna asks whether form or formless is superior"
+  },
+  {
+   "lesson_no": 91,
+   "video_id": "n19D_W3cl_k",
+   "segment_ids": [
+    "n19D_W3cl_k:w003:00350",
+    "n19D_W3cl_k:w004:00470",
+    "n19D_W3cl_k:w005:00590"
+   ],
+   "note": "Analogies for maintaining constant remembrance of God"
+  },
+  {
+   "lesson_no": 92,
+   "video_id": "n19D_W3cl_k",
+   "segment_ids": [
+    "n19D_W3cl_k:w006:00710",
+    "n19D_W3cl_k:w007:00830"
+   ],
+   "note": "Seeing God's grace in the human body"
+  },
+  {
+   "lesson_no": 93,
+   "video_id": "n19D_W3cl_k",
+   "segment_ids": [
+    "n19D_W3cl_k:w008:00950",
+    "n19D_W3cl_k:w009:01070",
+    "n19D_W3cl_k:w010:01190"
+   ],
+   "note": "Living a Vedic life of daily remembrance"
+  },
+  {
+   "lesson_no": 94,
+   "video_id": "n19D_W3cl_k",
+   "segment_ids": [
+    "n19D_W3cl_k:w011:01310",
+    "n19D_W3cl_k:w012:01430",
+    "n19D_W3cl_k:w013:01550"
+   ],
+   "note": "Living righteously and offering everything to God"
+  },
+  {
+   "lesson_no": 95,
+   "video_id": "n19D_W3cl_k",
+   "segment_ids": [
+    "n19D_W3cl_k:w014:01670",
+    "n19D_W3cl_k:w015:01790"
+   ],
+   "note": "The power of shraddha in scripture and guru"
+  },
+  {
+   "lesson_no": 96,
+   "video_id": "n19D_W3cl_k",
+   "segment_ids": [
+    "n19D_W3cl_k:w016:01910",
+    "n19D_W3cl_k:w017:02030"
+   ],
+   "note": "Avvaiyar's faith and intense yearning for God"
+  },
+  {
+   "lesson_no": 97,
+   "video_id": "Io6esrI-dHQ",
+   "segment_ids": [
+    "Io6esrI-dHQ:w000:00000",
+    "Io6esrI-dHQ:w001:00110"
+   ],
+   "note": "Pervasive, unmanifest reality established by scripture"
+  },
+  {
+   "lesson_no": 98,
+   "video_id": "Io6esrI-dHQ",
+   "segment_ids": [
+    "Io6esrI-dHQ:w002:00230",
+    "Io6esrI-dHQ:w003:00350",
+    "Io6esrI-dHQ:w004:00470",
+    "Io6esrI-dHQ:w005:00590"
+   ],
+   "note": "Brahman's descent into form and progressive worship"
+  },
+  {
+   "lesson_no": 99,
+   "video_id": "Io6esrI-dHQ",
+   "segment_ids": [
+    "Io6esrI-dHQ:w006:00710",
+    "Io6esrI-dHQ:w007:00830",
+    "Io6esrI-dHQ:w008:00950"
+   ],
+   "note": "Prahlada's faith reveals the omnipresent unmanifest Lord"
+  },
+  {
+   "lesson_no": 100,
+   "video_id": "Io6esrI-dHQ",
+   "segment_ids": [
+    "Io6esrI-dHQ:w009:01070",
+    "Io6esrI-dHQ:w010:01190",
+    "Io6esrI-dHQ:w011:01310",
+    "Io6esrI-dHQ:w012:01430"
+   ],
+   "note": "Undefiled Atman experienced as all-illumining consciousness"
+  },
+  {
+   "lesson_no": 101,
+   "video_id": "Io6esrI-dHQ",
+   "segment_ids": [
+    "Io6esrI-dHQ:w013:01550",
+    "Io6esrI-dHQ:w014:01670",
+    "Io6esrI-dHQ:w015:01790"
+   ],
+   "note": "Story of king proving God's omnipresence everywhere"
+  },
+  {
+   "lesson_no": 102,
+   "video_id": "Io6esrI-dHQ",
+   "segment_ids": [
+    "Io6esrI-dHQ:w016:01910",
+    "Io6esrI-dHQ:w017:02030"
+   ],
+   "note": "Vamana reveals his all-pervading, independent nature"
+  },
+  {
+   "lesson_no": 103,
+   "video_id": "Io6esrI-dHQ",
+   "segment_ids": [
+    "Io6esrI-dHQ:w018:02150",
+    "Io6esrI-dHQ:w019:02270",
+    "Io6esrI-dHQ:w020:02390"
+   ],
+   "note": "Kutastham explained through gold and ornaments analogy"
+  },
+  {
+   "lesson_no": 104,
+   "video_id": "Io6esrI-dHQ",
+   "segment_ids": [
+    "Io6esrI-dHQ:w021:02510",
+    "Io6esrI-dHQ:w022:02630",
+    "Io6esrI-dHQ:w023:02750"
+   ],
+   "note": "Maya vanishes upon direct realization of Brahman"
+  },
+  {
+   "lesson_no": 105,
+   "video_id": "Io6esrI-dHQ",
+   "segment_ids": [
+    "Io6esrI-dHQ:w024:02870",
+    "Io6esrI-dHQ:w025:02990"
+   ],
+   "note": "Restraining senses by harmonizing them with dharma"
+  },
+  {
+   "lesson_no": 106,
+   "video_id": "Io6esrI-dHQ",
+   "segment_ids": [
+    "Io6esrI-dHQ:w026:03110",
+    "Io6esrI-dHQ:w027:03230",
+    "Io6esrI-dHQ:w028:03350"
+   ],
+   "note": "Equal vision perceiving God in all beings"
+  },
+  {
+   "lesson_no": 107,
+   "video_id": "M2kkogATlNQ",
+   "segment_ids": [
+    "M2kkogATlNQ:w000:00000",
+    "M2kkogATlNQ:w001:00110",
+    "M2kkogATlNQ:w002:00230"
+   ],
+   "note": "Arjuna's question on manifest versus unmanifest worship"
+  },
+  {
+   "lesson_no": 108,
+   "video_id": "M2kkogATlNQ",
+   "segment_ids": [
+    "M2kkogATlNQ:w003:00350",
+    "M2kkogATlNQ:w004:00470",
+    "M2kkogATlNQ:w005:00590"
+   ],
+   "note": "Body identification creates 'I' and 'mine' delusion"
+  },
+  {
+   "lesson_no": 109,
+   "video_id": "M2kkogATlNQ",
+   "segment_ids": [
+    "M2kkogATlNQ:w006:00710",
+    "M2kkogATlNQ:w007:00830",
+    "M2kkogATlNQ:w008:00950"
+   ],
+   "note": "Overcoming body identification using body as instrument"
+  },
+  {
+   "lesson_no": 110,
+   "video_id": "M2kkogATlNQ",
+   "segment_ids": [
+    "M2kkogATlNQ:w009:01070",
+    "M2kkogATlNQ:w010:01190",
+    "M2kkogATlNQ:w011:01310"
+   ],
+   "note": "Spiritual practice ripens detachment from the body"
+  },
+  {
+   "lesson_no": 111,
+   "video_id": "M2kkogATlNQ",
+   "segment_ids": [
+    "M2kkogATlNQ:w012:01430",
+    "M2kkogATlNQ:w013:01550",
+    "M2kkogATlNQ:w014:01670"
+   ],
+   "note": "Moving from form to formless is easier"
+  },
+  {
+   "lesson_no": 112,
+   "video_id": "M2kkogATlNQ",
+   "segment_ids": [
+    "M2kkogATlNQ:w015:01790",
+    "M2kkogATlNQ:w016:01910",
+    "M2kkogATlNQ:w017:02030"
+   ],
+   "note": "Expanding vision of God everywhere through form"
+  },
+  {
+   "lesson_no": 113,
+   "video_id": "M2kkogATlNQ",
+   "segment_ids": [
+    "M2kkogATlNQ:w018:02150",
+    "M2kkogATlNQ:w019:02270",
+    "M2kkogATlNQ:w020:02390"
+   ],
+   "note": "Surrendering all actions through ananya-yoga"
+  },
+  {
+   "lesson_no": 114,
+   "video_id": "M2kkogATlNQ",
+   "segment_ids": [
+    "M2kkogATlNQ:w021:02510",
+    "M2kkogATlNQ:w022:02630",
+    "M2kkogATlNQ:w023:02750"
+   ],
+   "note": "Following prescribed duties as true remembrance"
+  },
+  {
+   "lesson_no": 115,
+   "video_id": "M2kkogATlNQ",
+   "segment_ids": [
+    "M2kkogATlNQ:w024:02870",
+    "M2kkogATlNQ:w025:02990",
+    "M2kkogATlNQ:w026:03110"
+   ],
+   "note": "Living strictly according to Vedic dharma"
+  },
+  {
+   "lesson_no": 116,
+   "video_id": "M2kkogATlNQ",
+   "segment_ids": [
+    "M2kkogATlNQ:w027:03230",
+    "M2kkogATlNQ:w028:03350",
+    "M2kkogATlNQ:w029:03470",
+    "M2kkogATlNQ:w030:03590"
+   ],
+   "note": "Abstaining from forbidden actions defines true devotion"
+  },
+  {
+   "lesson_no": 117,
+   "video_id": "M2kkogATlNQ",
+   "segment_ids": [
+    "M2kkogATlNQ:w031:03710",
+    "M2kkogATlNQ:w032:03830",
+    "M2kkogATlNQ:w033:03950"
+   ],
+   "note": "Lord and Guru deliver those upholding dharma"
+  },
+  {
+   "lesson_no": 118,
+   "video_id": "Gjlnbvxhi7g",
+   "segment_ids": [
+    "Gjlnbvxhi7g:w002:00230",
+    "Gjlnbvxhi7g:w003:00350"
+   ],
+   "note": "Why fixing the fickle mind alone fails"
+  },
+  {
+   "lesson_no": 119,
+   "video_id": "Gjlnbvxhi7g",
+   "segment_ids": [
+    "Gjlnbvxhi7g:w004:00470",
+    "Gjlnbvxhi7g:w005:00590",
+    "Gjlnbvxhi7g:w006:00710"
+   ],
+   "note": "Intellect must decide genuine bond with God"
+  },
+  {
+   "lesson_no": 120,
+   "video_id": "Gjlnbvxhi7g",
+   "segment_ids": [
+    "Gjlnbvxhi7g:w007:00830",
+    "Gjlnbvxhi7g:w008:00950",
+    "Gjlnbvxhi7g:w009:01070"
+   ],
+   "note": "Recognizing God as the breath sustaining life"
+  },
+  {
+   "lesson_no": 121,
+   "video_id": "Gjlnbvxhi7g",
+   "segment_ids": [
+    "Gjlnbvxhi7g:w010:01190",
+    "Gjlnbvxhi7g:w011:01310",
+    "Gjlnbvxhi7g:w012:01430",
+    "Gjlnbvxhi7g:w013:01550"
+   ],
+   "note": "The ten internal winds sustain the body"
+  },
+  {
+   "lesson_no": 122,
+   "video_id": "Gjlnbvxhi7g",
+   "segment_ids": [
+    "Gjlnbvxhi7g:w014:01670",
+    "Gjlnbvxhi7g:w015:01790",
+    "Gjlnbvxhi7g:w016:01910"
+   ],
+   "note": "Yearning for the creator who sustains nature"
+  },
+  {
+   "lesson_no": 123,
+   "video_id": "Gjlnbvxhi7g",
+   "segment_ids": [
+    "Gjlnbvxhi7g:w017:02030",
+    "Gjlnbvxhi7g:w018:02150",
+    "Gjlnbvxhi7g:w019:02270"
+   ],
+   "note": "Renouncing threefold desires through temple symbolism"
+  },
+  {
+   "lesson_no": 124,
+   "video_id": "Gjlnbvxhi7g",
+   "segment_ids": [
+    "Gjlnbvxhi7g:w020:02390",
+    "Gjlnbvxhi7g:w021:02510",
+    "Gjlnbvxhi7g:w022:02630"
+   ],
+   "note": "Resolving intellect on God harmonizes all bonds"
+  },
+  {
+   "lesson_no": 125,
+   "video_id": "Gjlnbvxhi7g",
+   "segment_ids": [
+    "Gjlnbvxhi7g:w023:02750",
+    "Gjlnbvxhi7g:w024:02870",
+    "Gjlnbvxhi7g:w025:02990"
+   ],
+   "note": "Mind's habit of wandering during spiritual worship"
+  },
+  {
+   "lesson_no": 126,
+   "video_id": "Gjlnbvxhi7g",
+   "segment_ids": [
+    "Gjlnbvxhi7g:w026:03110",
+    "Gjlnbvxhi7g:w027:03230",
+    "Gjlnbvxhi7g:w028:03350"
+   ],
+   "note": "Practice through Suprabhatam and ecstatic longing"
+  },
+  {
+   "lesson_no": 127,
+   "video_id": "Gjlnbvxhi7g",
+   "segment_ids": [
+    "Gjlnbvxhi7g:w029:03470",
+    "Gjlnbvxhi7g:w030:03590"
+   ],
+   "note": "Gradual practice of focusing mind on God"
+  },
+  {
+   "lesson_no": 128,
+   "video_id": "Gjlnbvxhi7g",
+   "segment_ids": [
+    "Gjlnbvxhi7g:w031:03710",
+    "Gjlnbvxhi7g:w032:03830",
+    "Gjlnbvxhi7g:w033:03950",
+    "Gjlnbvxhi7g:w034:04070"
+   ],
+   "note": "Becoming an instrument in God's hands"
+  },
+  {
+   "lesson_no": 129,
+   "video_id": "CX7qJhcGltA",
+   "segment_ids": [
+    "CX7qJhcGltA:w002:00230",
+    "CX7qJhcGltA:w003:00350",
+    "CX7qJhcGltA:w004:00470"
+   ],
+   "note": "Confronting the mind's pull toward forbidden actions."
+  },
+  {
+   "lesson_no": 130,
+   "video_id": "CX7qJhcGltA",
+   "segment_ids": [
+    "CX7qJhcGltA:w005:00590",
+    "CX7qJhcGltA:w006:00710",
+    "CX7qJhcGltA:w007:00830",
+    "CX7qJhcGltA:w008:00950"
+   ],
+   "note": "Devotion and God's grace grant action's fruit."
+  },
+  {
+   "lesson_no": 131,
+   "video_id": "CX7qJhcGltA",
+   "segment_ids": [
+    "CX7qJhcGltA:w009:01070",
+    "CX7qJhcGltA:w010:01190",
+    "CX7qJhcGltA:w011:01310"
+   ],
+   "note": "God witnesses all actions; emergency duty explained."
+  },
+  {
+   "lesson_no": 132,
+   "video_id": "CX7qJhcGltA",
+   "segment_ids": [
+    "CX7qJhcGltA:w012:01430",
+    "CX7qJhcGltA:w013:01550",
+    "CX7qJhcGltA:w014:01670"
+   ],
+   "note": "Renouncing fruits of action and mastering mind."
+  },
+  {
+   "lesson_no": 133,
+   "video_id": "CX7qJhcGltA",
+   "segment_ids": [
+    "CX7qJhcGltA:w015:01790",
+    "CX7qJhcGltA:w016:01910"
+   ],
+   "note": "Surrendering fruits of action brings true peace"
+  },
+  {
+   "lesson_no": 134,
+   "video_id": "CX7qJhcGltA",
+   "segment_ids": [
+    "CX7qJhcGltA:w017:02030",
+    "CX7qJhcGltA:w018:02150",
+    "CX7qJhcGltA:w019:02270"
+   ],
+   "note": "Karma, rebirth, and steps of spiritual practice"
+  },
+  {
+   "lesson_no": 135,
+   "video_id": "CX7qJhcGltA",
+   "segment_ids": [
+    "CX7qJhcGltA:w020:02390",
+    "CX7qJhcGltA:w021:02510",
+    "CX7qJhcGltA:w022:02630"
+   ],
+   "note": "Practice requires discernment, like purposeful pranayama"
+  },
+  {
+   "lesson_no": 136,
+   "video_id": "CX7qJhcGltA",
+   "segment_ids": [
+    "CX7qJhcGltA:w023:02750",
+    "CX7qJhcGltA:w024:02870"
+   ],
+   "note": "Mindless religious practices versus scriptural understanding"
+  },
+  {
+   "lesson_no": 137,
+   "video_id": "CX7qJhcGltA",
+   "segment_ids": [
+    "CX7qJhcGltA:w025:02990",
+    "CX7qJhcGltA:w026:03110",
+    "CX7qJhcGltA:w027:03230"
+   ],
+   "note": "Narada and the farmer story on meditation"
+  },
+  {
+   "lesson_no": 138,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w002:00230",
+    "6uIhTOY8-Rw:w003:00350"
+   ],
+   "note": "A true devotee is essentially a jnani"
+  },
+  {
+   "lesson_no": 139,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w004:00470",
+    "6uIhTOY8-Rw:w005:00590",
+    "6uIhTOY8-Rw:w006:00710"
+   ],
+   "note": "Ramana encounters leopards seeing the one Atman"
+  },
+  {
+   "lesson_no": 140,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w007:00830",
+    "6uIhTOY8-Rw:w008:00950",
+    "6uIhTOY8-Rw:w009:01070"
+   ],
+   "note": "A jnani transcends hatred beyond mental likes"
+  },
+  {
+   "lesson_no": 141,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w010:01190",
+    "6uIhTOY8-Rw:w011:01310",
+    "6uIhTOY8-Rw:w012:01430"
+   ],
+   "note": "Ramana's supreme contentment and response to thieves"
+  },
+  {
+   "lesson_no": 142,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w013:01550",
+    "6uIhTOY8-Rw:w014:01670"
+   ],
+   "note": "The Atman illumines all actions without attachment"
+  },
+  {
+   "lesson_no": 143,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w015:01790",
+    "6uIhTOY8-Rw:w016:01910"
+   ],
+   "note": "Overcoming hatred through seeing one Atman everywhere"
+  },
+  {
+   "lesson_no": 144,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w017:02030",
+    "6uIhTOY8-Rw:w018:02150"
+   ],
+   "note": "Maitri illustrated by healing a wounded dog"
+  },
+  {
+   "lesson_no": 145,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w019:02270",
+    "6uIhTOY8-Rw:w020:02390"
+   ],
+   "note": "Ramana's endurance of bee stings and maitra"
+  },
+  {
+   "lesson_no": 146,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w021:02510"
+   ],
+   "note": "Respecting creation even when gathering flowers"
+  },
+  {
+   "lesson_no": 147,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w022:02630",
+    "6uIhTOY8-Rw:w023:02750"
+   ],
+   "note": "Ramana comforting a dying, mangy dog"
+  },
+  {
+   "lesson_no": 148,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w024:02870",
+    "6uIhTOY8-Rw:w025:02990",
+    "6uIhTOY8-Rw:w026:03110"
+   ],
+   "note": "Ramana as witness during illness and operation"
+  },
+  {
+   "lesson_no": 149,
+   "video_id": "6uIhTOY8-Rw",
+   "segment_ids": [
+    "6uIhTOY8-Rw:w027:03230",
+    "6uIhTOY8-Rw:w028:03350"
+   ],
+   "note": "Practicing forbearance and observing traditional conduct"
+  },
+  {
+   "lesson_no": 150,
+   "video_id": "ofNbb_yNhQ0",
+   "segment_ids": [
+    "ofNbb_yNhQ0:w003:00350",
+    "ofNbb_yNhQ0:w004:00470",
+    "ofNbb_yNhQ0:w005:00590"
+   ],
+   "note": "Qualities of jnani and avoiding imitation"
+  },
+  {
+   "lesson_no": 151,
+   "video_id": "ofNbb_yNhQ0",
+   "segment_ids": [
+    "ofNbb_yNhQ0:w006:00710",
+    "ofNbb_yNhQ0:w007:00830"
+   ],
+   "note": "Ramana Maharshi's complete detachment from body"
+  },
+  {
+   "lesson_no": 152,
+   "video_id": "ofNbb_yNhQ0",
+   "segment_ids": [
+    "ofNbb_yNhQ0:w008:00950",
+    "ofNbb_yNhQ0:w009:01070",
+    "ofNbb_yNhQ0:w010:01190"
+   ],
+   "note": "Equanimity, fearlessness, and the Brahmana Swami"
+  },
+  {
+   "lesson_no": 153,
+   "video_id": "ofNbb_yNhQ0",
+   "segment_ids": [
+    "ofNbb_yNhQ0:w011:01310",
+    "ofNbb_yNhQ0:w012:01430"
+   ],
+   "note": "Spontaneous universal knowledge through divine grace"
+  },
+  {
+   "lesson_no": 154,
+   "video_id": "ofNbb_yNhQ0",
+   "segment_ids": [
+    "ofNbb_yNhQ0:w013:01550",
+    "ofNbb_yNhQ0:w014:01670"
+   ],
+   "note": "Silence of sages and conquering the ego"
+  },
+  {
+   "lesson_no": 155,
+   "video_id": "ofNbb_yNhQ0",
+   "segment_ids": [
+    "ofNbb_yNhQ0:w015:01790",
+    "ofNbb_yNhQ0:w016:01910"
+   ],
+   "note": "Ramana Maharshi teaches through silence and action"
+  },
+  {
+   "lesson_no": 156,
+   "video_id": "ofNbb_yNhQ0",
+   "segment_ids": [
+    "ofNbb_yNhQ0:w017:02030",
+    "ofNbb_yNhQ0:w018:02150",
+    "ofNbb_yNhQ0:w019:02270"
+   ],
+   "note": "A jnani remains a witness to prarabdha"
+  },
+  {
+   "lesson_no": 157,
+   "video_id": "ofNbb_yNhQ0",
+   "segment_ids": [
+    "ofNbb_yNhQ0:w020:02390",
+    "ofNbb_yNhQ0:w021:02510"
+   ],
+   "note": "Teacher refuses personal gifts and money"
+  },
+  {
+   "lesson_no": 158,
+   "video_id": "ofNbb_yNhQ0",
+   "segment_ids": [
+    "ofNbb_yNhQ0:w022:02630",
+    "ofNbb_yNhQ0:w023:02750",
+    "ofNbb_yNhQ0:w024:02870"
+   ],
+   "note": "Appeal to support education of failed students"
+  },
+  {
+   "lesson_no": 159,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w000:00000",
+    "Mv3xRz_24qs:w001:00110"
+   ],
+   "note": "Gita Jayanti and the Guru-disciple communion"
+  },
+  {
+   "lesson_no": 160,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w002:00230",
+    "Mv3xRz_24qs:w003:00350",
+    "Mv3xRz_24qs:w004:00470"
+   ],
+   "note": "Aditya Hridayam and the Guru's mature grace"
+  },
+  {
+   "lesson_no": 161,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w005:00590",
+    "Mv3xRz_24qs:w006:00710"
+   ],
+   "note": "Teaching bestowed during battle to perplexity"
+  },
+  {
+   "lesson_no": 162,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w007:00830",
+    "Mv3xRz_24qs:w008:00950",
+    "Mv3xRz_24qs:w009:01070"
+   ],
+   "note": "Digbhranti and the Guru's guidance for all"
+  },
+  {
+   "lesson_no": 163,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w010:01190",
+    "Mv3xRz_24qs:w011:01310"
+   ],
+   "note": "Krishna as Jagadguru removing universal ignorance"
+  },
+  {
+   "lesson_no": 164,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w012:01430",
+    "Mv3xRz_24qs:w013:01550",
+    "Mv3xRz_24qs:w014:01670"
+   ],
+   "note": "Upanishadic dialogue and the cow's sacred nature"
+  },
+  {
+   "lesson_no": 165,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w015:01790",
+    "Mv3xRz_24qs:w016:01910",
+    "Mv3xRz_24qs:w017:02030"
+   ],
+   "note": "Sacredness of Mother Cow in Sanatana Dharma"
+  },
+  {
+   "lesson_no": 166,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w018:02150",
+    "Mv3xRz_24qs:w019:02270",
+    "Mv3xRz_24qs:w020:02390"
+   ],
+   "note": "How cows transform grass parallels spiritual instruction"
+  },
+  {
+   "lesson_no": 167,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w021:02510",
+    "Mv3xRz_24qs:w022:02630",
+    "Mv3xRz_24qs:w023:02750"
+   ],
+   "note": "Lord Krishna as milker descends to cowherds"
+  },
+  {
+   "lesson_no": 168,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w024:02870",
+    "Mv3xRz_24qs:w025:02990",
+    "Mv3xRz_24qs:w026:03110",
+    "Mv3xRz_24qs:w027:03230"
+   ],
+   "note": "Krishna's divine birth, childhood, and cowherd leelas"
+  },
+  {
+   "lesson_no": 169,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w028:03350",
+    "Mv3xRz_24qs:w029:03470"
+   ],
+   "note": "Arjuna as calf overcome by delusion"
+  },
+  {
+   "lesson_no": 170,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w030:03590",
+    "Mv3xRz_24qs:w031:03710",
+    "Mv3xRz_24qs:w032:03830"
+   ],
+   "note": "Arjuna forgets his duty over misplaced responsibility"
+  },
+  {
+   "lesson_no": 171,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w033:03950",
+    "Mv3xRz_24qs:w034:04070",
+    "Mv3xRz_24qs:w035:04190"
+   ],
+   "note": "Devotion to duty versus taking unnecessary burdens"
+  },
+  {
+   "lesson_no": 172,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w036:04310",
+    "Mv3xRz_24qs:w037:04430"
+   ],
+   "note": "A Guru listens patiently before administering wisdom"
+  },
+  {
+   "lesson_no": 173,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w038:04550",
+    "Mv3xRz_24qs:w039:04670"
+   ],
+   "note": "The goal is God, not family attachments"
+  },
+  {
+   "lesson_no": 174,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w040:04790",
+    "Mv3xRz_24qs:w041:04910",
+    "Mv3xRz_24qs:w042:05030"
+   ],
+   "note": "Krishna begins addressing Arjuna's deep confusion"
+  },
+  {
+   "lesson_no": 175,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w043:05150",
+    "Mv3xRz_24qs:w044:05270"
+   ],
+   "note": "The wise do not grieve for impermanence"
+  },
+  {
+   "lesson_no": 176,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w045:05390",
+    "Mv3xRz_24qs:w046:05510"
+   ],
+   "note": "A wise scholar performs svadharma without grief."
+  },
+  {
+   "lesson_no": 177,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w047:05630",
+    "Mv3xRz_24qs:w048:05750"
+   ],
+   "note": "Surrendering to Krishna ends delusion and sorrow."
+  },
+  {
+   "lesson_no": 178,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w049:05870",
+    "Mv3xRz_24qs:w050:05990"
+   ],
+   "note": "The four 'Ga's destroy sins and rebirth."
+  },
+  {
+   "lesson_no": 179,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w051:06110",
+    "Mv3xRz_24qs:w052:06230"
+   ],
+   "note": "Gita removes grief by revealing true nature."
+  },
+  {
+   "lesson_no": 180,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w053:06350",
+    "Mv3xRz_24qs:w054:06470"
+   ],
+   "note": "Gita stops wandering and grants supreme peace."
+  },
+  {
+   "lesson_no": 181,
+   "video_id": "Mv3xRz_24qs",
+   "segment_ids": [
+    "Mv3xRz_24qs:w055:06590"
+   ],
+   "note": "Reflecting on speaking about Gita on Jayanti."
+  }
+ ]
+}
