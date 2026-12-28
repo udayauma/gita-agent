@@ -144,13 +144,14 @@ the stronger mechanism).
 
 ### 6.4 How many verses in a day
 
-A lesson covers one verse by default. Verses are grouped only when they
-form a single thought that does not stand apart, for example one sentence
-running across two verses, and a lesson never covers more than **three**.
-The limit is a hard one, checked by the sequence validator; a passage
-longer than three verses is split across days. The model drafts the
-grouping for each chapter, the owner reads chapters 1 and 2 before day
-one, and a chapter the owner has not yet read is sent one verse a day.
+A lesson covers one verse by default. Verses are grouped when they form a
+single thought that does not stand apart, for example one sentence
+running across two verses. The model proposes the grouping for each
+chapter, aiming for lessons short enough to take in at one sitting: as a
+guide, two or three verses at most. This is a guide and not an enforced
+limit. The owner reads the real lessons, and the grouping guidance is
+adjusted from her feedback rather than fixed in advance. A chapter whose
+grouping has not been drafted is sent one verse a day.
 
 ### 6.5 Language
 
@@ -178,7 +179,6 @@ here is not in the MVP.
 | M-11 | Ingestion is idempotent per window: a rerun skips windows already stored. | P0-20 |
 | M-12 | `gita explain <date>` prints a lesson's sources: the Telugu passage, its English, the segment IDs and timestamps. | P0-26 |
 | M-13 | No transcript text exists anywhere in the git repository. | new |
-| M-14 | A lesson covers one to three verses, never more; the sequence validator rejects a larger group. | new (owner, 2026-12-27) |
 
 ## 8. Infrastructure: what exists and what is needed
 
@@ -193,7 +193,7 @@ Inventory of project `gita-agent-prod` on 2026-12-27.
 | Secret Manager | Two stale secrets (old AI Studio key, Pinecone key) | One secret: mail app password |
 | Service accounts | One from v0 with the Editor role | One narrowly scoped job account |
 | Firestore | API not enabled | Not used |
-| Pinecone | One empty v0 index | Not used |
+| Pinecone | One empty v0 index, deleted 2026-12-27 | Not used |
 | Budget alert | $100/month alert created in September | Keep |
 | Transcripts | None | 17 videos ingested once |
 
@@ -310,7 +310,7 @@ Decided by the owner on 2026-12-27:
 | Q1 | Does the repository stay public while unlicensed? | Yes. No licence for now; transcripts never enter it. |
 | Q2 | Mail mechanism? | Gmail SMTP with an app password, stored as the one secret. |
 | Q3 | Delivery time? | 07:00 America/New_York. |
-| Q4 | One verse per lesson, or grouped by idea? | Grouped only where verses form one thought, with a hard limit of three per lesson (§6.4, M-14). |
+| Q4 | One verse per lesson, or grouped by idea? | Grouped where the model proposes that verses form one thought; short lessons as a guide, no hard limit; tuned from the owner's feedback on real lessons (§6.4). |
 | Q7 | Language? | Python for the MVP; Rust discussed separately later (§6.5). |
 
 Set by recommendation, to be revisited if the owner prefers otherwise:
@@ -323,7 +323,7 @@ Still open:
 
 | # | Question | Recommendation | Blocking |
 |---|---|---|---|
-| Q6 | Remove the empty Pinecone index and the two stale secrets? | Yes, after the MVP runs | No |
+| Q6 | Remove the two stale secrets (`google-api-key`, `pinecone-api-key`)? The empty Pinecone index `gita-videos` was deleted on 2026-12-27 at the owner's instruction. | Yes, after the MVP runs | No |
 
 ## 11. How this spec changes
 
