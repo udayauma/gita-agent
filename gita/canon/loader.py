@@ -19,7 +19,7 @@ from typing import Any
 from pydantic import Field
 
 from gita.canon.chapters import CHAPTERS, TOTAL_VERSES
-from gita.canon.source import CANON_COMMIT
+from gita.canon.source import CANON_COMMIT, write_atomically
 from gita.models import Record, Verse, VerseRef
 
 DEFAULT_TRANSLATOR = "Swami Sivananda"
@@ -128,7 +128,7 @@ def _check_complete(verses: list[Verse]) -> None:
 
 def write_snapshot(snapshot: CanonSnapshot, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(snapshot.to_json(), encoding="utf-8")
+    write_atomically(path, snapshot.to_json().encode("utf-8"))
 
 
 def read_snapshot(path: Path) -> CanonSnapshot:

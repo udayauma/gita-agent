@@ -9,6 +9,7 @@ is never loaded (docs/content_spec.md section 2.4).
 
 import hashlib
 import logging
+import os
 import time
 import urllib.error
 import urllib.request
@@ -78,15 +79,30 @@ def verify(name: str, data: bytes) -> None:
         )
 
 
+def write_atomically(path: Path, data: bytes) -> None:
+    """Write beside the destination, then swap in, so a reader never sees half a file."""
+    temporary = path.with_name(path.name + ".tmp")
+    try:
+        temporary.write_bytes(data)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def fetch_source(dest: Path, download: Download = _download) -> None:
-    """Download the pinned files into ``dest``, skipping any already present and correct."""
+    """Download the pinned files into ``dest``, skipping any already present and correct.
+
+    A file left behind that does not match the pin (a partial download, a hand edit) is
+    replaced by a fresh download rather than blocking every later build.
+    """
     dest.mkdir(parents=True, exist_ok=True)
-    for name, (repo_path, _) in SOURCE_FILES.items():
+    for name, (repo_path, expected) in SOURCE_FILES.items():
         target = dest / name
         if target.exists():
-            verify(name, target.read_bytes())
-            continue
+            if hashlib.sha256(target.read_bytes()).hexdigest() == expected:
+                continue
+            logger.warning("canon file %s does not match the pin; fetching it again", name)
         data = download(source_url(repo_path))
         verify(name, data)
-        target.write_bytes(data)
+        write_atomically(target, data)
         logger.info("fetched canon file %s (%d bytes)", name, len(data))

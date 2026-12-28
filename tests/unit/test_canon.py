@@ -2,6 +2,10 @@
 
 import hashlib
 import json
+import os
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -181,9 +185,109 @@ class TestFetchSource:
             canon_source.fetch_source(tmp_path, download=lambda url: b"tampered")
         assert not (tmp_path / "verse.json").exists()
 
-    def test_rejects_a_local_file_that_was_altered(
+    def test_replaces_a_local_file_that_does_not_match_the_pin(
+        self, tmp_path: Path, pinned: dict[str, bytes]
+    ) -> None:
+        (tmp_path / "verse.json").write_bytes(b"partial downl")
+        canon_source.fetch_source(tmp_path, download=lambda url: pinned[url.rsplit("/", 1)[-1]])
+        assert (tmp_path / "verse.json").read_bytes() == pinned["verse.json"]
+
+    def test_keeps_the_old_file_when_the_replacement_is_wrong(
         self, tmp_path: Path, pinned: dict[str, bytes]
     ) -> None:
         (tmp_path / "verse.json").write_bytes(b"edited by hand")
         with pytest.raises(canon_source.SourceError):
-            canon_source.fetch_source(tmp_path, download=lambda url: pinned["extra.json"])
+            canon_source.fetch_source(tmp_path, download=lambda url: b"also wrong")
+        assert (tmp_path / "verse.json").read_bytes() == b"edited by hand"
+        assert list(tmp_path.glob("*.tmp")) == []
+
+
+class FakeResponse:
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+
+    def __enter__(self) -> "FakeResponse":
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        return None
+
+    def read(self) -> bytes:
+        return self.data
+
+
+class TestDownload:
+    @pytest.fixture
+    def sleeps(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+        recorded: list[float] = []
+        monkeypatch.setattr(time, "sleep", recorded.append)
+        return recorded
+
+    def test_returns_the_body_and_passes_a_timeout(
+        self, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+    ) -> None:
+        seen: dict[str, object] = {}
+
+        def urlopen(url: str, timeout: float) -> FakeResponse:
+            seen.update(url=url, timeout=timeout)
+            return FakeResponse(b"body")
+
+        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        assert canon_source._download("https://example.test/x") == b"body"
+        assert seen == {"url": "https://example.test/x", "timeout": canon_source.TIMEOUT_S}
+        assert sleeps == []
+
+    def test_recovers_after_a_temporary_failure(
+        self, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+    ) -> None:
+        outcomes: list[object] = [urllib.error.URLError("down"), TimeoutError(), b"ok"]
+
+        def urlopen(url: str, timeout: float) -> FakeResponse:
+            outcome = outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            assert isinstance(outcome, bytes)
+            return FakeResponse(outcome)
+
+        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        assert canon_source._download("https://example.test/x") == b"ok"
+        assert sleeps == [2, 4]
+
+    def test_gives_up_after_the_last_attempt(
+        self, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+    ) -> None:
+        calls: list[str] = []
+
+        def urlopen(url: str, timeout: float) -> FakeResponse:
+            calls.append(url)
+            raise urllib.error.URLError("down")
+
+        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        with pytest.raises(canon_source.SourceError, match="could not download"):
+            canon_source._download("https://example.test/x")
+        assert len(calls) == canon_source.ATTEMPTS
+        assert len(sleeps) == canon_source.ATTEMPTS - 1
+
+
+class TestWriteAtomically:
+    def test_replaces_the_file_and_leaves_no_temporary(self, tmp_path: Path) -> None:
+        target = tmp_path / "canon.json"
+        target.write_bytes(b"old")
+        canon_source.write_atomically(target, b"new")
+        assert target.read_bytes() == b"new"
+        assert list(tmp_path.glob("*.tmp")) == []
+
+    def test_a_failed_write_keeps_the_previous_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        target = tmp_path / "canon.json"
+        target.write_bytes(b"old")
+
+        def fail(source: object, destination: object) -> None:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(os, "replace", fail)
+        with pytest.raises(OSError, match="disk full"):
+            canon_source.write_atomically(target, b"new")
+        assert target.read_bytes() == b"old"
+        assert list(tmp_path.glob("*.tmp")) == []
