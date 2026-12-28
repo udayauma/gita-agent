@@ -30,7 +30,11 @@ def verse(text: str = "2.47") -> Verse:
     )
 
 
-def segment(segment_id: str = "vid123:w007:00830", confidence: str = "high") -> Segment:
+def segment(
+    segment_id: str = "vid123:w007:00830",
+    confidence: str = "high",
+    transcript_version: str = "test",
+) -> Segment:
     return Segment.model_validate(
         {
             "segment_id": segment_id,
@@ -43,7 +47,7 @@ def segment(segment_id: str = "vid123:w007:00830", confidence: str = "high") -> 
             "confidence": confidence,
             "model_id": "test-model",
             "prompt_version": "transcribe_v2",
-            "transcript_version": "test",
+            "transcript_version": transcript_version,
         }
     )
 
@@ -101,7 +105,6 @@ def compose(
         generator=generator,
         model_id="test-model",
         canon_commit="abc1234def",
-        transcript_version="test",
         now=lambda: FIXED_NOW,
     )
 

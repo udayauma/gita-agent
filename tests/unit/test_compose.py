@@ -156,6 +156,45 @@ class TestComposeLesson:
             "transcript_version": "test",
         }
 
+    def test_transcript_version_is_that_of_the_passage_used(self) -> None:
+        verses = [verse()]
+        segments = {
+            "old": segment("old", transcript_version="2026-01"),
+            "new": segment("new", transcript_version="2026-12"),
+        }
+        generator = ScriptedGenerator(paraphrase(usable=False), paraphrase(), generated())
+        record = compose(generator, verses, match_for(verses, "old", "new"), segments)
+        assert record.teacher is not None and record.teacher.segment_ids == ("new",)
+        assert record.provenance.transcript_version == "2026-12"
+
+    def test_a_canon_only_lesson_records_that_it_used_no_transcript(self) -> None:
+        record = compose(ScriptedGenerator(generated()), match=match_for([verse()]))
+        assert record.provenance.transcript_version == "none"
+
+    def test_a_retry_is_told_what_was_wrong_with_the_draft(self) -> None:
+        generator = ScriptedGenerator(
+            paraphrase(), generated(question="Go on a journey?"), generated()
+        )
+        compose(generator)
+        first, retry = generator.prompts[1], generator.prompts[2]
+        assert "REJECTED" not in first
+        assert retry.startswith(first)
+        assert "the question uses banned words: journey" in retry
+        assert "question: Go on a journey?" in retry
+
+    def test_a_paraphrase_retry_is_told_what_was_wrong(self) -> None:
+        generator = ScriptedGenerator(paraphrase("Too short."), paraphrase(), generated())
+        record = compose(generator)
+        assert record.teacher is not None
+        assert "the teacher passage is 2 words, not 80 to 220" in generator.prompts[1]
+        assert "REJECTED DRAFT:\nToo short." in generator.prompts[1]
+
+    @pytest.mark.parametrize("refs", [("2.47", "3.1"), ("2.48", "2.47"), ("2.47", "2.49")])
+    def test_verses_must_be_consecutive_in_one_chapter(self, refs: tuple[str, ...]) -> None:
+        verses = [verse(r) for r in refs]
+        with pytest.raises(ValueError, match="consecutive"):
+            compose(ScriptedGenerator(), verses, match_for(verses))
+
     def test_each_lesson_gets_its_own_id(self) -> None:
         first = compose(ScriptedGenerator(paraphrase(), generated()))
         second = compose(ScriptedGenerator(paraphrase(), generated()))
@@ -222,7 +261,6 @@ class TestComposeLesson:
                 generator=ScriptedGenerator(),
                 model_id="m",
                 canon_commit="abc1234",
-                transcript_version="t",
             )
 
 

@@ -50,7 +50,8 @@ def _sections(
 ) -> list[tuple[str, list[str]]]:
     verse_lines: list[str] = []
     for verse in record.verses:
-        verse_lines += [verse.sanskrit.strip(), verse.transliteration.strip(), verse.translation]
+        # Canon text is shown exactly as stored: no trimming, no tidying (M-5).
+        verse_lines += [verse.sanskrit, verse.transliteration, verse.translation]
     sections: list[tuple[str, list[str]]] = [
         ("Where we are", [where_we_are(record)]),
         ("The verse", verse_lines),

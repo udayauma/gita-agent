@@ -15,7 +15,7 @@ from gita.compose.lesson import Prompts, compose_lesson
 from gita.compose.render import render_text
 from gita.ingest.pipeline import Manifest, ingest_video, read_manifest, read_segments, segments_path
 from gita.ingest.transcribe import VertexTranscriber, vertex_client
-from gita.models import Segment, VerseRef
+from gita.models import Segment, SequenceEntry, VerseRef
 from gita.retrieval.embed import EmbeddingSet, VertexEmbedder, build_embeddings
 from gita.retrieval.match import Corpus, find_passages
 
@@ -171,12 +171,18 @@ def _lesson_preview(args: argparse.Namespace) -> int:
     if not project:
         print("lesson: set --project or GCP_PROJECT_ID")
         return 2
+    try:
+        refs = [VerseRef.parse(text) for text in args.refs]
+        SequenceEntry(lesson_no=1, verses=tuple(refs))
+    except ValueError:
+        # Checked before anything is loaded or any model is called.
+        print("lesson: give one verse, or consecutive verses of one chapter (e.g. 2.47 2.48)")
+        return 2
     snapshot = read_snapshot(canon_snapshot_path(args.data_dir))
     segments = _all_segments(manifest, args.data_dir)
     corpus = Corpus(
         segments, EmbeddingSet.load(embeddings_dir(args.data_dir) / "passages.json").centred()
     )
-    refs = [VerseRef.parse(text) for text in args.refs]
     match = find_passages(
         refs,
         corpus=corpus,
@@ -193,7 +199,6 @@ def _lesson_preview(args: argparse.Namespace) -> int:
         generator=VertexGenerator(vertex_client(project), manifest.composition.model_id),
         model_id=manifest.composition.model_id,
         canon_commit=snapshot.canon_commit,
-        transcript_version=segments[0].transcript_version if segments else "none",
     )
     print(
         render_text(

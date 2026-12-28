@@ -10,6 +10,8 @@ This file is a fidelity test (docs/mvp_spec.md section 9.4): strengthen it freel
 weaken it only by the owner's decision. All text here is invented.
 """
 
+import html
+
 import pytest
 
 from gita.compose.lesson import ComposeError
@@ -55,10 +57,21 @@ class TestVerseIsTheCanons:
         canon_verse = verse()
         record = compose(ScriptedGenerator(paraphrase(), generated()), [canon_verse])
         text = as_text(record)
-        assert canon_verse.sanskrit.strip() in text
-        assert canon_verse.transliteration.strip() in text
+        # Untrimmed: trailing newlines and spaces in the canon are part of the canon.
+        assert canon_verse.sanskrit != canon_verse.sanskrit.strip()
+        assert canon_verse.transliteration != canon_verse.transliteration.strip()
+        assert canon_verse.sanskrit in text
+        assert canon_verse.transliteration in text
         assert canon_verse.translation in text
         assert canon_verse.translator in text
+
+    def test_html_lesson_carries_the_verse_text_exactly(self) -> None:
+        canon_verse = verse()
+        record = compose(ScriptedGenerator(paraphrase(), generated()), [canon_verse])
+        shown = html.unescape(as_html(record).replace("<br>", "\n"))
+        assert canon_verse.sanskrit in shown
+        assert canon_verse.transliteration in shown
+        assert canon_verse.translation in shown
 
 
 class TestTeacherOnlyFromStoredPassages:
