@@ -1,0 +1,130 @@
+{
+  "pack_id": "chaganti-gita-telugu",
+  "teacher": "Sri Chaganti Koteswara Rao",
+  "teacher_honorific": "Chaganti garu",
+  "language": "te",
+  "sources": [
+    {
+      "id": "gita",
+      "playlist_id": "PL2N6khFUCtEk6B47wtyt8uKNZCJcPX-St"
+    },
+    {
+      "id": "gita-bhakti-yogam",
+      "playlist_id": "PL2N6khFUCtEk8jnkI9Qu24Rk6rVNqssKT"
+    },
+    {
+      "id": "geeta-vaibhavam",
+      "playlist_id": "PL2N6khFUCtElri2H32yFzqPdazXlZubza"
+    }
+  ],
+  "transcription": {
+    "model_id": "gemini-3.8-flash",
+    "prompt_version": "transcribe_v2",
+    "window_s": 120,
+    "overlap_s": 10
+  },
+  "videos": [
+    {
+      "source_id": "gita",
+      "video_id": "RqyK89v_ZWo",
+      "duration_s": 3581,
+      "title": "Bhagavad Gita part 1"
+    },
+    {
+      "source_id": "gita",
+      "video_id": "h_S4Q7A6qjI",
+      "duration_s": 3951,
+      "title": "Bhagavad Gita part 2"
+    },
+    {
+      "source_id": "gita",
+      "video_id": "hgYk4yjgF3c",
+      "duration_s": 4571,
+      "title": "Bhagavad Gita part 3"
+    },
+    {
+      "source_id": "gita",
+      "video_id": "zr_2V7s_RjI",
+      "duration_s": 4501,
+      "title": "Bhagavad Gita part 4"
+    },
+    {
+      "source_id": "gita",
+      "video_id": "d3GRVUf4CoA",
+      "duration_s": 2361,
+      "title": "Bhagavad Gita part 5"
+    },
+    {
+      "source_id": "gita",
+      "video_id": "HzwrlbTg6_s",
+      "duration_s": 2921,
+      "title": "Bhagavad Gita part 6"
+    },
+    {
+      "source_id": "gita",
+      "video_id": "zUnWrFmviK0",
+      "duration_s": 4211,
+      "title": "Bhagavad Gita part 7"
+    },
+    {
+      "source_id": "gita",
+      "video_id": "KmEaJUZmOgM",
+      "duration_s": 4601,
+      "title": "Bhagavad Gita part 8"
+    },
+    {
+      "source_id": "gita-bhakti-yogam",
+      "video_id": "XqJDNbDBaZM",
+      "duration_s": 1316,
+      "title": "Bhagavad Gita Bhakti Yogam part 1"
+    },
+    {
+      "source_id": "gita-bhakti-yogam",
+      "video_id": "n19D_W3cl_k",
+      "duration_s": 2189,
+      "title": "Bhagavad Gita Bhakti Yogam part 2"
+    },
+    {
+      "source_id": "gita-bhakti-yogam",
+      "video_id": "Io6esrI-dHQ",
+      "duration_s": 3515,
+      "title": "Bhagavad Gita Bhakti Yogam part 3"
+    },
+    {
+      "source_id": "gita-bhakti-yogam",
+      "video_id": "M2kkogATlNQ",
+      "duration_s": 4073,
+      "title": "Bhagavad Gita Bhakti Yogam part 4"
+    },
+    {
+      "source_id": "gita-bhakti-yogam",
+      "video_id": "Gjlnbvxhi7g",
+      "duration_s": 4367,
+      "title": "Bhagavad Gita Bhakti Yogam part 5"
+    },
+    {
+      "source_id": "gita-bhakti-yogam",
+      "video_id": "CX7qJhcGltA",
+      "duration_s": 3617,
+      "title": "Bhagavad Gita Bhakti Yogam part 6"
+    },
+    {
+      "source_id": "gita-bhakti-yogam",
+      "video_id": "6uIhTOY8-Rw",
+      "duration_s": 3493,
+      "title": "Bhagavad Gita Bhakti Yogam part 7"
+    },
+    {
+      "source_id": "gita-bhakti-yogam",
+      "video_id": "ofNbb_yNhQ0",
+      "duration_s": 2931,
+      "title": "Bhagavad Gita Bhakti Yogam part 8"
+    },
+    {
+      "source_id": "geeta-vaibhavam",
+      "video_id": "Mv3xRz_24qs",
+      "duration_s": 6784,
+      "title": "Geeta Vaibhavam"
+    }
+  ]
+}

@@ -547,6 +547,88 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-28 · The first real transcription run
+
+### A probe that passes is one sample
+
+- **Observation.** A one-window probe of the September model came back
+  clean: seven passages, confidence "high". The full six-window run on
+  the same model then produced, in one go: a window that stopped after
+  two minutes of an eleven-minute clip, a window with suspiciously even
+  ninety-second timestamps that ended two minutes short, a window whose
+  JSON would not parse, and end times past the end of the clip. Every
+  one of them reported confidence "high".
+- **Lesson.** A model's report of its own confidence says nothing about
+  whether it finished. Completeness has to be checked from outside: does
+  the output account for the whole clip, with no holes. That check, not
+  the model's grade, is what stops a silent gap in the teacher's words.
+- **Lesson.** Save only output that passed the checks. The pipeline
+  treats a saved window as done forever; saving first and validating
+  later would have made the bad windows permanent.
+- **Lesson.** Each real failure became a named test case ("three
+  passages covering two minutes", "an 11:00 end on a 10:30 clip"). The
+  unit tests written before the run were all green and none of them
+  described what actually went wrong.
+- **Evidence.** `tests/unit/test_ingest.py`, `gita/ingest/parse.py`.
+
+### Re-verify the model, do not inherit it
+
+- **Observation.** The spec named the model proven in September. Three
+  months on, a newer one in the same family handled the window the old
+  one abandoned: full coverage, twelve passages with uneven, plausible
+  timestamps, and a sixth of the hidden reasoning tokens. Same clip,
+  same prompt, same settings.
+- **Lesson.** A model ID in a spec is a snapshot. Listing what is
+  available and running the hard case on two candidates took five
+  minutes and decided more about quality than any prompt change would
+  have. This is the "evals must track the model" lesson from day one,
+  met in practice.
+- **Evidence.** `packs/chaganti-gita-telugu/manifest.json`.
+
+---
+
+## 2026-12-28 · The owner's ear found what every check missed
+
+### Plausible output, invented timestamps, missing speech
+
+- **Observation.** The owner, who understands Telugu, played one passage
+  and said the English did not match what the teacher was saying. The
+  English did match the stored Telugu. The timestamp was the lie: that
+  passage is spoken about two minutes earlier. Re-transcribing the same
+  stretch in one-minute clips showed the drift growing to three minutes
+  across a ten-minute window, and showed that about a third of the
+  window's speech was missing. The model had transcribed the first part
+  faithfully, thinned out the rest, and spread evenly spaced timestamps
+  over the whole clip so that it looked complete. It reported high
+  confidence. The coverage check passed, because it trusted the
+  timestamps.
+- **Lesson.** A check built on the model's own output inherits the
+  model's errors. Coverage measured from model-supplied timestamps
+  measured nothing. The checks that work come from outside: the window's
+  boundaries taken from the plan, and the amount of speech per second
+  compared with what real speech looks like.
+- **Lesson.** Do not ask a model for a fact you can supply yourself.
+  The timestamps were never needed from the model: with one passage per
+  two-minute window, the start time is simply where the clip starts.
+  The redesign removed the failure by removing the question.
+- **Lesson.** Shorter units, more calls. The same model that dropped a
+  third of a ten-minute clip captured two-minute clips faithfully: 21%
+  more text over the hour, every minute found in the right window.
+  The cost rose by about a third per hour of video.
+- **Lesson.** The reviewer bot found six real defects in this module and
+  none of them was this one. Automated review reads code against a
+  spec; only someone who knows the language and listens to the source
+  can say the output is wrong. The human milestone is not ceremony. It
+  caught the one defect that would have made every lesson's citation
+  untrustworthy, a day before sixteen more videos were paid for.
+- **Lesson.** The owner's instinct was to note it and move on. The
+  agent's job was to say plainly that it was bigger than it looked and
+  cheap to fix now. Raising the stakes honestly is part of the role.
+- **Evidence.** `gita/ingest/windows.py`, `gita/ingest/parse.py`,
+  `packs/chaganti-gita-telugu/prompts/transcribe_v2.txt`.
+
+---
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
@@ -583,6 +665,11 @@ grand). Themes, each mapping to entries above:
     it.** Three months away, 3,600 lines of spec, no code; sizing the
     mechanism to the users who exist; files over services; what a
     software factory needs besides a spec and a reviewer.
+
+11. **The human in the loop is the measuring instrument.** Six review
+    findings from the bot, and the defect that mattered found by the
+    owner listening to one clip; checks that trust the model's own
+    output; removing a question the model cannot answer.
 
 Open questions for the article: how much of the nuance is specific to a
 solo project with a single owner; what changed once Greptile and the triage
