@@ -27,6 +27,10 @@
     "embedding_model_id": "gemini-embedding-2",
     "similarity_threshold": 0.27
   },
+  "composition": {
+    "model_id": "gemini-3.8-flash",
+    "prompt_version": "v1"
+  },
   "videos": [
     {
       "source_id": "gita",

@@ -4,11 +4,15 @@ import argparse
 import logging
 import os
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 
 from gita import __version__
 from gita.canon import CHAPTERS, build_snapshot, fetch_source, read_snapshot
 from gita.canon.loader import DEFAULT_TRANSLATOR, write_snapshot
+from gita.compose.generate import VertexGenerator
+from gita.compose.lesson import Prompts, compose_lesson
+from gita.compose.render import render_text
 from gita.ingest.pipeline import Manifest, ingest_video, read_manifest, read_segments, segments_path
 from gita.ingest.transcribe import VertexTranscriber, vertex_client
 from gita.models import Segment, VerseRef
@@ -151,6 +155,57 @@ def _match(args: argparse.Namespace) -> int:
     return 0
 
 
+def read_prompts(pack_dir: Path, version: str) -> Prompts:
+    folder = pack_dir / "prompts"
+    return Prompts(
+        paraphrase=(folder / f"paraphrase_{version}.txt").read_text(encoding="utf-8"),
+        compose=(folder / f"compose_{version}.txt").read_text(encoding="utf-8"),
+        version=version,
+    )
+
+
+def _lesson_preview(args: argparse.Namespace) -> int:
+    """Compose a lesson for the given verses and print it. Nothing is sent or saved."""
+    manifest = read_manifest(args.pack_dir / "manifest.json")
+    project = args.project or os.environ.get("GCP_PROJECT_ID", "")
+    if not project:
+        print("lesson: set --project or GCP_PROJECT_ID")
+        return 2
+    snapshot = read_snapshot(canon_snapshot_path(args.data_dir))
+    segments = _all_segments(manifest, args.data_dir)
+    corpus = Corpus(
+        segments, EmbeddingSet.load(embeddings_dir(args.data_dir) / "passages.json").centred()
+    )
+    refs = [VerseRef.parse(text) for text in args.refs]
+    match = find_passages(
+        refs,
+        corpus=corpus,
+        verse_embeddings=EmbeddingSet.load(embeddings_dir(args.data_dir) / "verses.json").centred(),
+        threshold=manifest.retrieval.similarity_threshold,
+    )
+    record = compose_lesson(
+        lesson_no=1,
+        lesson_date=date.today(),
+        verses=[snapshot.get(ref) for ref in refs],
+        match=match,
+        segment_for=corpus.segments.get,
+        prompts=read_prompts(args.pack_dir, manifest.composition.prompt_version),
+        generator=VertexGenerator(vertex_client(project), manifest.composition.model_id),
+        model_id=manifest.composition.model_id,
+        canon_commit=snapshot.canon_commit,
+        transcript_version=segments[0].transcript_version if segments else "none",
+    )
+    print(
+        render_text(
+            record,
+            honorific=manifest.teacher_honorific,
+            teacher_name=manifest.teacher,
+            video_titles={video.video_id: video.title for video in manifest.videos},
+        )
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="gita",
@@ -204,6 +259,18 @@ def build_parser() -> argparse.ArgumentParser:
     match.add_argument("refs", nargs="+", metavar="CHAPTER.VERSE")
     match.add_argument("--pack-dir", type=Path, default=PACK_DIR)
     match.set_defaults(run=_match)
+
+    lesson = commands.add_parser("lesson", help="compose lessons")
+    lesson_commands = lesson.add_subparsers(
+        dest="lesson_command", metavar="<action>", required=True
+    )
+    preview = lesson_commands.add_parser(
+        "preview", help="compose and print a lesson for these verses; sends nothing"
+    )
+    preview.add_argument("refs", nargs="+", metavar="CHAPTER.VERSE")
+    preview.add_argument("--pack-dir", type=Path, default=PACK_DIR)
+    preview.add_argument("--project", default="", help="Google Cloud project (or GCP_PROJECT_ID)")
+    preview.set_defaults(run=_lesson_preview)
 
     return parser
 
