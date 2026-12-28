@@ -15,7 +15,12 @@ from pathlib import Path
 from pydantic import Field
 
 from gita.files import write_atomically
-from gita.ingest.parse import WindowParseError, grade_against_video, parse_window
+from gita.ingest.parse import (
+    SparseWindowError,
+    WindowParseError,
+    grade_against_video,
+    parse_window,
+)
 from gita.ingest.transcribe import Transcriber, WindowResult
 from gita.ingest.windows import Window, plan_windows
 from gita.models import Record, Segment
@@ -63,6 +68,8 @@ class StoredWindow(Record):
     prompt_version: str = Field(min_length=1)
     clip_start_s: int = Field(ge=0)
     clip_end_s: int = Field(gt=0)
+    # True when every attempt came back with little speech and the last was kept anyway.
+    sparse: bool = False
 
 
 class IngestReport(Record):
@@ -92,16 +99,20 @@ def segments_path(data_dir: Path, video_id: str) -> Path:
     return data_dir / "segments" / f"{video_id}.jsonl"
 
 
-def _parse(
-    stored: StoredWindow, video: Video, window: Window, transcript_version: str
-) -> Segment | None:
+def _check_clip(stored: StoredWindow, video: Video, window: Window) -> None:
     if (stored.clip_start_s, stored.clip_end_s) != (window.clip_start_s, window.clip_end_s):
         raise IngestError(
             f"{video.video_id} {window.name}: stored output is for the clip "
             f"{stored.clip_start_s}-{stored.clip_end_s}s but the plan now says "
-            f"{window.clip_start_s}-{window.clip_end_s}s; move the old raw folder aside "
-            "and ingest this video again"
+            f"{window.clip_start_s}-{window.clip_end_s}s. Nothing was requested. Move "
+            f"the raw folder for {video.video_id} aside and ingest this video again."
         )
+
+
+def _parse(
+    stored: StoredWindow, video: Video, window: Window, transcript_version: str
+) -> Segment | None:
+    _check_clip(stored, video, window)
     return parse_window(
         stored.result.raw_json,
         window=window,
@@ -110,7 +121,15 @@ def _parse(
         model_id=stored.model_id,
         prompt_version=stored.prompt_version,
         transcript_version=transcript_version,
+        accept_sparse=stored.sparse,
     )
+
+
+def _read_stored(data_dir: Path, video: Video, window: Window) -> StoredWindow | None:
+    path = raw_path(data_dir, video.video_id, window)
+    if not path.exists():
+        return None
+    return StoredWindow.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def _transcribe_window(
@@ -139,6 +158,13 @@ def _transcribe_window(
         )
         try:
             _parse(stored, video, window, "check")
+        except SparseWindowError as error:
+            logger.warning("attempt %d of %d sparse: %s", attempt, PARSE_ATTEMPTS, error)
+            if attempt < PARSE_ATTEMPTS:
+                continue
+            # Still sparse after every attempt: most likely a real pause. Keep it,
+            # marked, so the video can finish; it is graded low and stays out of lessons.
+            stored = stored.model_copy(update={"sparse": True})
         except WindowParseError as error:
             logger.warning("attempt %d of %d unusable: %s", attempt, PARSE_ATTEMPTS, error)
             if attempt == PARSE_ATTEMPTS:
@@ -176,6 +202,11 @@ def ingest_video(
     from every window that has stored output, including those from earlier runs.
     """
     windows = plan_windows(video.duration_s, settings.window_s, settings.overlap_s)
+    # Before spending anything: stored output from a different plan must stop the run.
+    for window in windows:
+        existing = _read_stored(data_dir, video, window)
+        if existing is not None:
+            _check_clip(existing, video, window)
     missing = [w for w in windows if not raw_path(data_dir, video.video_id, w).exists()]
     pending = missing if max_windows is None else missing[: max(0, max_windows)]
 
@@ -192,11 +223,10 @@ def ingest_video(
     stored_windows = 0
     passages: list[Segment] = []
     for window in windows:
-        path = raw_path(data_dir, video.video_id, window)
-        if not path.exists():
+        stored = _read_stored(data_dir, video, window)
+        if stored is None:
             continue
         stored_windows += 1
-        stored = StoredWindow.model_validate_json(path.read_text(encoding="utf-8"))
         passage = _parse(stored, video, window, transcript_version)
         if passage is not None:
             passages.append(passage)

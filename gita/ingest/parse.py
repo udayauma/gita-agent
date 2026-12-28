@@ -38,6 +38,15 @@ class WindowParseError(ValueError):
     """The model's output for a window cannot be used at all."""
 
 
+class SparseWindowError(WindowParseError):
+    """Well-formed output with too little speech for its clip.
+
+    Either the model thinned it out, or the clip really is mostly pause, music or
+    someone else's introduction. Asking again separates the two often enough; if it
+    stays sparse it is kept at ``low`` so that ingestion is never blocked by a pause.
+    """
+
+
 def lowest(*grades: Confidence) -> Confidence:
     return min(grades, key=_GRADES.index)
 
@@ -83,11 +92,14 @@ def parse_window(
     model_id: str,
     prompt_version: str,
     transcript_version: str,
+    accept_sparse: bool = False,
 ) -> Segment | None:
     """The passage for this window, or ``None`` if the clip holds no speech of his.
 
-    Raises ``WindowParseError`` when the output is malformed, lacks a transcript or a
-    translation, or holds too little speech for the length of the clip.
+    Raises ``WindowParseError`` when the output is malformed or lacks a transcript or
+    a translation, and ``SparseWindowError`` when it holds too little speech for the
+    length of the clip. With ``accept_sparse`` a sparse passage is returned graded
+    ``low`` instead, which keeps it out of lessons.
     """
     where = f"{video_id} {window.name}"
     try:
@@ -110,14 +122,16 @@ def parse_window(
     if not telugu or not english:
         raise WindowParseError(f"{where}: the passage is missing its transcript or translation")
 
+    grade, reason = script_grade(telugu)
     rate = speech_chars(telugu) / window.clip_seconds
     if window.clip_seconds >= MIN_SECONDS_FOR_RATE and rate < MIN_CHARS_PER_SECOND:
-        raise WindowParseError(
-            f"{where}: incomplete, {rate:.1f} characters of Telugu per second "
-            f"for a {window.clip_seconds}s clip"
+        sparse = (
+            f"sparse: {rate:.1f} characters of Telugu per second for a {window.clip_seconds}s clip"
         )
+        if not accept_sparse:
+            raise SparseWindowError(f"{where}: incomplete, {sparse}")
+        grade, reason = "low", "; ".join(part for part in (reason, sparse) if part)
 
-    grade, reason = script_grade(telugu)
     return Segment(
         segment_id=f"{video_id}:{window.name}:{window.clip_start_s:05d}",
         source_id=source_id,

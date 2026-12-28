@@ -14,6 +14,7 @@ from google import genai
 from gita.ingest import transcribe as transcribe_module
 from gita.ingest.parse import (
     MIN_CHARS_PER_SECOND,
+    SparseWindowError,
     WindowParseError,
     chars_per_second,
     grade_against_video,
@@ -204,6 +205,26 @@ class TestParseWindow:
         ):
             parse(output(self.SECOND, telugu=thin), self.SECOND)
 
+    def test_sparse_output_can_be_kept_at_low_when_asked(self) -> None:
+        # A clip that really is mostly pause, music or an introduction.
+        thin = telugu_for(140, chars_per_second=1.5)
+        with pytest.raises(SparseWindowError):
+            parse(output(self.SECOND, telugu=thin), self.SECOND)
+        segment = parse_window(
+            output(self.SECOND, telugu=thin),
+            window=self.SECOND,
+            video_id="vid123",
+            source_id="gita",
+            model_id="test-model",
+            prompt_version="transcribe_v2",
+            transcript_version="test",
+            accept_sparse=True,
+        )
+        assert segment is not None
+        assert segment.confidence == "low"
+        assert "sparse" in segment.confidence_reason
+        assert not segment.usable_in_lessons
+
     def test_speech_at_the_floor_is_accepted(self) -> None:
         enough = telugu_for(140, chars_per_second=MIN_CHARS_PER_SECOND + 0.5)
         assert parse(output(self.SECOND, telugu=enough), self.SECOND) is not None
@@ -354,6 +375,22 @@ class TestIngestVideo:
         self.run(tmp_path, transcriber, max_windows=1)
         assert len(transcriber.calls) == 2
 
+    def test_a_clip_that_stays_sparse_is_kept_at_low_and_does_not_block(
+        self, tmp_path: Path
+    ) -> None:
+        # The reviewer's case: 20 seconds of speech beside a long pause.
+        mostly_pause = output(WINDOWS[0], telugu=telugu_for(20))
+        transcriber = FakeTranscriber(bad_first=3, bad_output=mostly_pause)
+        report = self.run(tmp_path, transcriber)
+        assert transcriber.calls[:3] == [("vid123", "w000")] * 3
+        assert (report.windows_missing, report.segments) == (0, 3)
+        first = read_segments(segments_path(tmp_path, "vid123"))[0]
+        assert first.confidence == "low"
+        assert "sparse" in first.confidence_reason
+        again = FakeTranscriber()
+        self.run(tmp_path, again)
+        assert again.calls == []
+
     def test_output_that_stays_unusable_is_never_saved(self, tmp_path: Path) -> None:
         transcriber = FakeTranscriber(bad_first=99)
         with pytest.raises(WindowParseError):
@@ -429,6 +466,35 @@ class TestIngestVideo:
                 data_dir=tmp_path,
                 transcript_version="test",
             )
+
+    def test_stale_stored_output_stops_the_run_before_any_paid_request(
+        self, tmp_path: Path
+    ) -> None:
+        # The reviewer's case: six ten-minute windows saved, then the plan changes to
+        # two-minute windows that reuse the same file names.
+        long_video = Video(source_id="gita", video_id="vid123", duration_s=1500)
+        old = TranscriptionSettings(
+            model_id="test-model", prompt_version="transcribe_v1", window_s=600, overlap_s=30
+        )
+        ingest_video(
+            long_video,
+            settings=old,
+            prompt="(prompt)",
+            transcriber=FakeTranscriber(),
+            data_dir=tmp_path,
+            transcript_version="test",
+        )
+        transcriber = FakeTranscriber()
+        with pytest.raises(IngestError, match="Nothing was requested"):
+            ingest_video(
+                long_video,
+                settings=SETTINGS,
+                prompt="(prompt)",
+                transcriber=transcriber,
+                data_dir=tmp_path,
+                transcript_version="test",
+            )
+        assert transcriber.calls == []
 
     def test_parallel_run_gives_the_same_segments(self, tmp_path: Path) -> None:
         self.run(tmp_path / "a", FakeTranscriber())
