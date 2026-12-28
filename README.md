@@ -20,7 +20,8 @@ into its own storage.
 vector index. See [`docs/mvp_spec.md`](docs/mvp_spec.md). Built so far: shared record shapes, CI, the canon
 loader (`gita canon build`, `gita canon show 2.47`) and transcript ingestion in
 two-minute windows (`gita ingest video <id>`), and matching a verse to what the
-teacher says about it (`gita embed`, `gita match 12.13`). No lessons yet.
+teacher says about it (`gita embed`, `gita match 12.13`), and composing a validated
+lesson (`gita lesson preview 12.13`). Not yet: the daily job and email.
 
 | Document | Purpose |
 |---|---|

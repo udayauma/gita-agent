@@ -50,6 +50,11 @@ class RetrievalSettings(Record):
     similarity_threshold: float = Field(ge=-1.0, le=1.0)
 
 
+class CompositionSettings(Record):
+    model_id: str = Field(min_length=1)
+    prompt_version: str = Field(min_length=1)
+
+
 class Manifest(Record):
     pack_id: str
     teacher: str
@@ -58,6 +63,7 @@ class Manifest(Record):
     sources: tuple[dict[str, str], ...]
     transcription: TranscriptionSettings
     retrieval: RetrievalSettings
+    composition: CompositionSettings
     videos: tuple[Video, ...]
 
     def video(self, video_id: str) -> Video:

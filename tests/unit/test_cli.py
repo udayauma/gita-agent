@@ -131,3 +131,87 @@ def test_match_prefers_the_passage_that_cites_the_verse(
     assert "match: 2.47: cited" in out
     assert "cites the verse" in out
     assert f"watch?v={FIRST_VIDEO}&t=120s" in out
+
+
+class FakeGenerator:
+    calls = 0
+
+    def __init__(self, client: Any, model_id: str) -> None:
+        self.model_id = model_id
+
+    def generate(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+        type(self).calls += 1
+        if "paraphrase" in schema["properties"]:
+            return {"paraphrase": "He says an invented thing. " * 20, "usable": True}
+        return {
+            "what_it_means": "The verse says an invented thing. He adds a point.",
+            "question": "What do you notice?",
+        }
+
+
+@pytest.fixture
+def preview_workspace(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    main(["--data-dir", str(workspace), "embed", "--project", "p"])
+    monkeypatch.setattr(cli, "VertexGenerator", FakeGenerator)
+    FakeGenerator.calls = 0
+    return workspace
+
+
+def files_under(folder: Path) -> set[Path]:
+    return {path for path in folder.rglob("*") if path.is_file()}
+
+
+def test_lesson_preview_prints_a_lesson_and_writes_nothing(
+    preview_workspace: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    capsys.readouterr()
+    before = files_under(preview_workspace)
+    assert (
+        main(["--data-dir", str(preview_workspace), "lesson", "preview", "2.47", "--project", "p"])
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "WHERE WE ARE" in out
+    assert "Invented translation of 2.47" in out
+    assert "FROM CHAGANTI GARU" in out
+    assert "He says an invented thing." in out
+    assert f"watch?v={FIRST_VIDEO}&t=120s" in out
+    assert files_under(preview_workspace) == before
+
+
+def test_lesson_preview_needs_a_project(
+    preview_workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("GCP_PROJECT_ID", raising=False)
+    assert main(["--data-dir", str(preview_workspace), "lesson", "preview", "2.47"]) == 2
+    assert "set --project or GCP_PROJECT_ID" in capsys.readouterr().out
+    assert FakeGenerator.calls == 0
+
+
+@pytest.mark.parametrize("refs", [["2.47", "3.1"], ["2.48", "2.47"], ["nonsense"]])
+def test_lesson_preview_refuses_bad_verse_groups_before_any_model_call(
+    preview_workspace: Path, capsys: pytest.CaptureFixture[str], refs: list[str]
+) -> None:
+    capsys.readouterr()
+    args = ["--data-dir", str(preview_workspace), "lesson", "preview", *refs, "--project", "p"]
+    assert main(args) == 2
+    assert "consecutive verses of one chapter" in capsys.readouterr().out
+    assert FakeGenerator.calls == 0
+
+
+def test_lesson_preview_of_consecutive_verses(
+    preview_workspace: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    capsys.readouterr()
+    args = [
+        "--data-dir",
+        str(preview_workspace),
+        "lesson",
+        "preview",
+        "2.47",
+        "2.48",
+        "--project",
+        "p",
+    ]
+    assert main(args) == 0
+    assert "Verses 47 to 48 of 72." in capsys.readouterr().out

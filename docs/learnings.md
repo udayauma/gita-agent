@@ -685,6 +685,28 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-28 · The first real lesson
+
+- **Observation.** With canon, passages and matching in place, a
+  complete lesson for verse 12.13 composed on the first run: the verse
+  from the canon, the teacher's passage condensed to about 150 words
+  with his brinjal-and-ginger example intact, a three-sentence
+  explanation and a question. Two model calls, a few cents.
+- **Lesson.** The teacher's section is condensed by a call that sees
+  only his passage, never the verse. The model cannot blend what it
+  knows about the verse into his voice because it is not told which
+  verse it is. Structure enforces the rule that a prompt could only
+  request.
+- **Lesson.** Tell a model "no quotation marks of any kind" and it will
+  also drop apostrophes, writing "ones own duty". Constraints need to
+  say what is still allowed.
+- **Lesson.** The banned-word check first flagged "secretary" for
+  "secret". A mechanical check needs its own tests for what it must not
+  catch.
+- **Evidence.** `gita/compose/`, `tests/fidelity/test_lesson_fidelity.py`.
+
+---
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
