@@ -203,8 +203,9 @@ Expected cost: a one-time ingestion in the low tens of dollars (technical
 ## 9. How it gets built
 
 A small software factory: the owner holds this spec and the acceptance
-checks; agents build, review and fix in a loop; nothing merges without
-green checks and the owner's click.
+checks; agents build, review and fix in a loop; routine work merges on
+green checks and a clean review, and the owner is asked where her
+judgement is the point (§9.4).
 
 ### 9.1 The loop
 
@@ -217,10 +218,11 @@ flowchart TD
     ci -- "red" --> build
     ci -- "green" --> review{"Review<br/>Greptile, then agent triage"}
     review -- "real findings" --> build
-    review -- "clean" --> owner{"Owner<br/>reads, decides"}
+    review -- "clean, routine" --> main["main"]
+    review -- "clean, protected" --> owner{"Owner decides"}
     owner -- "changes wanted" --> build
-    owner -- "merge" --> main["main"]
-    main --> run["Real run<br/>owner reads the lesson"]
+    owner -- "approve" --> main
+    main --> run["Milestone<br/>owner tests the real thing"]
     run -- "what we learned" --> spec
     run --> log["learnings.md"]
 ```
@@ -228,15 +230,16 @@ flowchart TD
 Read it as three nested loops. The inner loop (builder, CI) runs without
 anyone watching until the checks are green. The middle loop (review)
 sends real findings back to the builder. The outer loop is the owner's:
-merge, read what the system actually produced, and change the spec when
-reality disagrees with it.
+decide the protected changes, test what the system actually produced at
+each milestone (§9.7), and change the spec when reality disagrees with
+it.
 
 ### 9.2 Who does what
 
 | Role | Who | Owns |
 |---|---|---|
-| Owner | Udaya | This spec, the merge click, judging real lessons, every decision in §10 |
-| Orchestrator | The lead agent session | Splitting work into tasks, briefing builders, triaging review findings, integration and end-to-end runs, the learnings log |
+| Owner | Udaya | This spec, protected changes (§9.4), the milestone tests (§9.7), every decision in §10 |
+| Orchestrator | The lead agent session | Splitting work into tasks, briefing builders, triaging review findings, merging routine PRs, integration and end-to-end runs, the session report, the learnings log |
 | Builders | Parallel agent sessions, one per module, each in its own worktree and branch | Tests first, then code, for one task |
 | Reviewer | Greptile, on every pull request | Findings against the rules in `.greptile/` |
 | Gate | GitHub Actions | Lint, types, unit tests, and the fidelity checks |
@@ -254,15 +257,52 @@ reality disagrees with it.
 - After fixes, a re-review is requested with an `@greptileai` comment.
   Greptile edits its original summary in place rather than posting a new
   one, so the triage watches that comment's update time.
-- The owner merges when CI is green and the findings are fixed or
-  answered. Greptile never approves or merges on its own.
+- A PR merges when CI (continuous integration: the automatic lint, type
+  and test checks) is green and the findings are fixed or answered; who
+  merges is set by §9.4. Greptile never approves or merges on its own.
 - Reviews cost credits. Pull requests are sized to one module or one
   task: small enough to review well, not so small that credits go on
   trivia. Docs-only changes can skip review at the owner's discretion.
 - If Greptile is unavailable, the orchestrator runs an agent code review
   instead and says so in the PR, so the loop never waits on one service.
 
-### 9.4 Rules of the factory
+### 9.4 Who merges, and when the owner is asked
+
+Agreed by the owner on 2026-12-27.
+
+**The orchestrator merges a PR without asking when all of these hold:**
+
+- CI is green.
+- Greptile's findings are fixed, or answered with a reason in the PR.
+- The PR touches nothing on the protected list.
+
+**The owner decides (the protected list):**
+
+- Changes to this spec.
+- Changes to the fidelity tests: verse copied exactly (M-5), teacher
+  content only from stored segments (M-7), generated text labelled and
+  validated (M-8), no transcripts in git (M-13).
+- Anything that spends real money or reaches the outside world: the full
+  ingestion run, deploying the job, turning on the schedule, the first
+  real email.
+- Deleting anything that cannot be recreated.
+
+`main` is protected in GitHub so that a merge with red CI is refused for
+everyone. Nobody pushes to `main` directly.
+
+**How the owner follows along without reading code:**
+
+- Every PR description says in plain English what was built, which M-n
+  requirements it covers, which tests were added, and the test results.
+- Each working session ends with a short report: what merged, what
+  Greptile found, what was pushed back on and why, and what is waiting
+  for the owner.
+- The orchestrator reaches out whenever something needs the owner's
+  judgement, whether or not it is on the list: an ambiguity in this spec,
+  a surprising result, a trade-off between requirements.
+- The owner's real review is of the output, at the milestones in §9.7.
+
+### 9.5 Rules of the factory
 
 1. **Spec and interfaces first, single-threaded.** This document agreed;
    the segment, sequence, state and lesson record shapes fixed as typed
@@ -271,7 +311,8 @@ reality disagrees with it.
    `retrieval`; `compose` with validation and rendering; `deliver` with
    mail and state.
 3. **Builders cannot weaken the acceptance checks.** The tests for M-5,
-   M-7, M-8 and M-13 change only by the owner's decision.
+   M-7, M-8 and M-13 (the fidelity tests) change only by the owner's
+   decision.
 4. **Real runs before trust.** One real video ingested and hand-checked
    before the other sixteen; one real email before the schedule is on.
 5. **Housekeeping travels with the work.** Each merged PR updates the
@@ -279,7 +320,7 @@ reality disagrees with it.
    project is or does has changed, and adds to `learnings.md` when
    something was learned.
 
-### 9.5 Branches
+### 9.6 Branches
 
 | Branch | Purpose | Fate |
 |---|---|---|
@@ -289,17 +330,23 @@ reality disagrees with it.
 | `chore/add-license` | Apache-2.0 licence on the old v0 tree | Deleted 2026-12-27; open-sourcing deferred |
 | `v0-legacy` (tag) | The v0 code | Keep |
 
-### 9.6 The week
+### 9.7 Milestones and what the owner tests
 
-| Day | Outcome |
-|---|---|
-| 1 | Spec agreed, record shapes, CI, review rules |
-| 2 | Canon loader; ingestion proven on one full video |
-| 3 | All 17 videos ingested; retrieval with threshold tuned |
-| 4 | Composition, validation, rendering; ten lessons read locally by Udaya |
-| 5 | Delivery job deployed; first real lesson in the inbox |
-| 6 | Buffer; fixes from reading real lessons |
-| 7 | Schedule on; write-up for the learnings log |
+Progress is tracked by milestones, each ending in something the owner
+can try herself. A milestone is passed when she says so. Times are rough.
+
+| # | Day | What exists | What Udaya does | Passes when |
+|---|---|---|---|---|
+| 0 | 1 | Agreed spec; record shapes; CI; review rules | Reads a one-page summary of the four record shapes (10 min) | The shapes make sense to her and the first reviewed PR has merged |
+| 1 | 2 | Canon loaded | Reads five verses as the system prints them, against a Gita she trusts (15 min) | Sanskrit, transliteration and translation are right and attributed |
+| 2 | 2 | One full video transcribed | Plays the video at ten timestamps and compares with the Telugu and English segments (30 min) | The Telugu is what he says and the English is faithful. **Her yes releases the other sixteen videos (the main spend).** |
+| 3 | 3 | All 17 videos transcribed; passage matching | For ten verses, reads the passage the system matched (30 min) | Each passage is about its verse, or is correctly reported as "none found" |
+| 4 | 4 | Ten complete lessons, on screen | Reads them as she would in the morning; notes on tone, length, grouping, and whether the teacher's passage rings true (45 min) | She would be glad to receive them. Her notes adjust the prompts and the grouping guidance. |
+| 5 | 5 | Job deployed | Creates the Gmail app password; approves the deploy; receives one test lesson and opens it on her phone (20 min) | It arrives, reads well on the phone, and the video link opens at the right moment |
+| 6 | 7 | Schedule on | Approves switching it on; reads the first scheduled lessons | A lesson arrives at 07:00 Eastern without anyone touching anything |
+
+Day 6 is buffer for whatever milestones 4 and 5 turn up. After milestone
+6 the owner's feedback on daily lessons is the input to the next round.
 
 ## 10. Decisions and open questions
 
