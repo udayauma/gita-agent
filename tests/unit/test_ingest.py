@@ -543,6 +543,11 @@ class TestManifest:
         assert "Never guess" in text
         assert "Do not\nsummarise" in text or "Do not summarise" in text
 
+    def test_names_the_embedding_model_and_a_threshold(self) -> None:
+        retrieval = read_manifest(self.MANIFEST).retrieval
+        assert retrieval.embedding_model_id
+        assert 0.0 < retrieval.similarity_threshold < 1.0
+
     def test_unknown_video_is_an_error(self) -> None:
         with pytest.raises(KeyError):
             read_manifest(self.MANIFEST).video("nope")

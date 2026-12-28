@@ -19,8 +19,8 @@ into its own storage.
 **Private MVP, re-scoped 2026-12-27.** One learner, one daily job, no database or
 vector index. See [`docs/mvp_spec.md`](docs/mvp_spec.md). Built so far: shared record shapes, CI, the canon
 loader (`gita canon build`, `gita canon show 2.47`) and transcript ingestion in
-two-minute windows (`gita ingest video <id>`). Next: matching each verse to what the
-teacher says about it. No lessons yet.
+two-minute windows (`gita ingest video <id>`), and matching a verse to what the
+teacher says about it (`gita embed`, `gita match 12.13`). No lessons yet.
 
 | Document | Purpose |
 |---|---|

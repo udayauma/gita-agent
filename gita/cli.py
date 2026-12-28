@@ -9,9 +9,11 @@ from pathlib import Path
 from gita import __version__
 from gita.canon import CHAPTERS, build_snapshot, fetch_source, read_snapshot
 from gita.canon.loader import DEFAULT_TRANSLATOR, write_snapshot
-from gita.ingest.pipeline import ingest_video, read_manifest
+from gita.ingest.pipeline import Manifest, ingest_video, read_manifest, read_segments, segments_path
 from gita.ingest.transcribe import VertexTranscriber, vertex_client
-from gita.models import VerseRef
+from gita.models import Segment, VerseRef
+from gita.retrieval.embed import EmbeddingSet, VertexEmbedder, build_embeddings
+from gita.retrieval.match import Corpus, find_passages
 
 DATA_DIR = Path("data")
 PACK_DIR = Path("packs") / "chaganti-gita-telugu"
@@ -86,6 +88,67 @@ def _ingest_video(args: argparse.Namespace) -> int:
     return 0
 
 
+def embeddings_dir(data_dir: Path) -> Path:
+    return data_dir / "embeddings"
+
+
+def _all_segments(manifest: Manifest, data_dir: Path) -> list[Segment]:
+    segments: list[Segment] = []
+    for video in manifest.videos:
+        path = segments_path(data_dir, video.video_id)
+        if path.exists():
+            segments.extend(read_segments(path))
+    return segments
+
+
+def _embed(args: argparse.Namespace) -> int:
+    manifest = read_manifest(args.pack_dir / "manifest.json")
+    project = args.project or os.environ.get("GCP_PROJECT_ID", "")
+    if not project:
+        print("embed: set --project or GCP_PROJECT_ID")
+        return 2
+    embedder = VertexEmbedder(vertex_client(project), manifest.retrieval.embedding_model_id)
+    snapshot = read_snapshot(canon_snapshot_path(args.data_dir))
+    passages, new_passages = build_embeddings(
+        [(s.segment_id, s.english) for s in _all_segments(manifest, args.data_dir)],
+        task="RETRIEVAL_DOCUMENT",
+        embedder=embedder,
+        cache_path=embeddings_dir(args.data_dir) / "passages.json",
+        parallel=args.parallel,
+    )
+    verses, new_verses = build_embeddings(
+        [(str(v.ref), v.translation) for v in snapshot.verses],
+        task="RETRIEVAL_QUERY",
+        embedder=embedder,
+        cache_path=embeddings_dir(args.data_dir) / "verses.json",
+        parallel=args.parallel,
+    )
+    print(f"embed: {len(passages)} passages ({new_passages} new)")
+    print(f"embed: {len(verses)} verses ({new_verses} new)")
+    return 0
+
+
+def _match(args: argparse.Namespace) -> int:
+    manifest = read_manifest(args.pack_dir / "manifest.json")
+    segments = _all_segments(manifest, args.data_dir)
+    corpus = Corpus(
+        segments, EmbeddingSet.load(embeddings_dir(args.data_dir) / "passages.json").centred()
+    )
+    verses = EmbeddingSet.load(embeddings_dir(args.data_dir) / "verses.json").centred()
+    match = find_passages(
+        [VerseRef.parse(text) for text in args.refs],
+        corpus=corpus,
+        verse_embeddings=verses,
+        threshold=manifest.retrieval.similarity_threshold,
+    )
+    print(f"match: {', '.join(str(v) for v in match.verses)}: {match.kind}")
+    for candidate in match.candidates:
+        segment = corpus.segments[candidate.segment_id]
+        how = "cites the verse" if candidate.cited else "similar in meaning"
+        print(f"  {candidate.score:.3f}  {how}  {segment.link}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="gita",
@@ -128,6 +191,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     video.add_argument("--parallel", type=int, default=1, help="windows in flight at once")
     video.set_defaults(run=_ingest_video)
+
+    embed = commands.add_parser("embed", help="embed passages and verses for matching")
+    embed.add_argument("--pack-dir", type=Path, default=PACK_DIR)
+    embed.add_argument("--project", default="", help="Google Cloud project (or GCP_PROJECT_ID)")
+    embed.add_argument("--parallel", type=int, default=4)
+    embed.set_defaults(run=_embed)
+
+    match = commands.add_parser("match", help="show the teacher's passages for a lesson's verses")
+    match.add_argument("refs", nargs="+", metavar="CHAPTER.VERSE")
+    match.add_argument("--pack-dir", type=Path, default=PACK_DIR)
+    match.set_defaults(run=_match)
 
     return parser
 

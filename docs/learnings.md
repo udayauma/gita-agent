@@ -648,6 +648,43 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-28 · Matching verses to passages: the data answers back
+
+### Count before you design the lesson
+
+- **Observation.** With all seventeen videos transcribed (534 two-minute
+  passages), a count took one minute: the teacher directly cites 46 of
+  the 701 verses. All twenty of chapter 12, eleven of chapter 2, and
+  almost nothing in nine whole chapters. The three series are talks on
+  themes, not a verse-by-verse commentary. The lesson design written in
+  September assumed a passage for most verses.
+- **Lesson.** A design that depends on the shape of the content should
+  be checked against the content as soon as it exists. The spec said
+  "find what the teacher says about this verse"; the corpus says that
+  for most verses he says nothing specific. That is a product question
+  for the owner, not a retrieval bug to engineer around.
+
+### Raw similarity said everything matches
+
+- **Observation.** Every verse and every passage is about the Gita, so
+  raw cosine similarity between any verse and any passage sat between
+  0.66 and 0.75. The passages he actually cites scored 0.74; random
+  pairs scored 0.66. A threshold on that is nearly useless. Subtracting
+  the average vector from each set first spread the scores out: cited
+  pairs at a median of 0.22 against 0.00 for all pairs, and the cited
+  passage in the top five for 41 of 46 verses, up from 36.
+- **Lesson.** The citations the transcription step had tagged became a
+  free evaluation set for the retrieval step. Forty-six verses with
+  known right answers were enough to choose between two methods in a
+  minute, with no hand labelling.
+- **Lesson.** Look at the failures by eye before trusting the number.
+  Six random uncited verses with their best match: one genuinely on
+  point, five matched on a shared word (cow, sleep, body). The score
+  separated them, which is what made a threshold credible at all.
+- **Evidence.** `gita/retrieval/`, `EmbeddingSet.centred`.
+
+---
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
