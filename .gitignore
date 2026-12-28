@@ -30,3 +30,6 @@ venv/
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Teacher transcripts, embeddings, canon snapshot: private, never committed (mvp_spec M-13)
+data/

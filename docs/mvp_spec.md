@@ -1,0 +1,389 @@
+# Gita Agent — MVP Specification (2026-12)
+
+| | |
+|---|---|
+| **Status** | Agreed by Udaya 2026-12-27 as the working spec for the MVP. Decisions and the one remaining open question are in §10. |
+| **Owner** | Udaya Pillalamarri |
+| **Version** | MVP 2026-12 (private, one learner) |
+| **Date** | 2026-12-27 |
+| **Relation to the other specs** | This document sets the **scope and architecture** of what is built now. Where it conflicts with `product_spec.md`, `content_spec.md`, `technical_spec.md` or `task_plan.md` (all 2026-09), this document wins. Those remain the reference design for the hosted, multi-learner version and are cited here section by section for everything that is kept. The September documents are frozen: work proceeds from this spec, and they are not edited while the MVP is being built. |
+
+---
+
+## 1. Why this document exists
+
+The September specs describe a private service that is already shaped for
+many learners: three scheduled jobs, a web service for signed links, a
+database, a vector index, an OAuth mail app, three service accounts. On
+2026-12-27 an inventory of the cloud project showed that almost none of it
+exists (§8), there is no code on `main`, and the plan on file needs about
+twenty working sessions plus two thirty-day gates.
+
+The owner's goal is to be receiving real lessons, with the teacher's lens,
+within about seven days, on infrastructure light enough for one person.
+This spec keeps what a lesson is and what it must never do, and replaces
+the machinery around it with the least that delivers that lesson to one
+inbox.
+
+## 2. What the MVP does
+
+Every morning Udaya receives one email with one idea from the Bhagavad
+Gita:
+
+1. **Where we are** — chapter, verse, position. No streaks, no percentages.
+2. **The verse** — Sanskrit, transliteration, and a named English
+   translation, copied from the canon.
+3. **What it means** — a short plain-English explanation, generated and
+   labelled as generated.
+4. **From Chaganti garu** — what the teacher says about this verse,
+   paraphrased from a stored transcript passage, with a timestamped link
+   to the video. If no passage is good enough, the lesson says so and
+   goes out canon-only.
+5. **A question to carry** — generated and labelled.
+
+That is product spec §6.1 unchanged. The fidelity contract in product spec
+§6.2 applies in full; it is the one load-bearing section this MVP does not
+touch.
+
+## 3. What is kept, and from where
+
+| Kept | Source |
+|---|---|
+| Lesson structure and tone | product §6.1, §6.4 |
+| Fidelity contract | product §6.2 |
+| Canon source, pin, loader rules (originals only, prefix strip, chapter 13 numbering) | content §2 |
+| Translation for private use: Sivananda, original text | content §2.5, C1 |
+| Lesson sequence as a file per chapter | content §3, with the MVP's limit in §6.4 |
+| Transcription directly from the YouTube URL with Gemini on Vertex AI, in overlapping windows | content §4.3 |
+| Segment record: Telugu, English, timestamps, video ID, verse references | content §4.4 |
+| Retrieval order: verse references first, then similarity with a threshold, then canon-only fallback | content §4.5 |
+| Composition rules, pre-send validation, banned-word tiers | content §5 |
+| Fixed texts: section labels, footer, canon-only line | content §7.5 |
+| Provenance on every lesson: model ID, prompt version, canon commit, transcript version | product P0-13 |
+| Tests first; deterministic unit tests separate from model-dependent evals; one real call before trusting mocks | technical §12 |
+
+## 4. What changes
+
+| September design | MVP | Why |
+|---|---|---|
+| Pinecone index for segments | Segment files searched in memory | The three Gita series produce at most a few thousand segments. A lookup by verse reference plus an in-memory similarity check is enough. |
+| Firestore for learners, lessons, deliveries | One state file and one lesson record per day, as objects in a private bucket | One learner. |
+| Three Cloud Run Jobs (ingest, deliver, digest) | One Cloud Run Job (`deliver`) on one daily schedule; ingestion run once from the operator's machine, by the agent on the owner's go-ahead, with the owner spot-checking the result | The series is complete; ingestion is a one-time act. |
+| `links` web service: signed tokens, reactions, unsubscribe pages | None. Feedback is a reply to the email; stopping is disabling the schedule | Tokens and pages exist to protect other learners' data. There are none. |
+| Gmail API with an OAuth app in production status | Gmail SMTP with an app password (§10 Q2) | No consent screen, no refresh-token expiry. |
+| Weekly ops digest, weekly video poll, Monitoring policies | A failure email from the job, and the existing budget alert | Enough for one operator who is also the learner. |
+| Three service accounts, four secrets | One job service account with read/write on one bucket; one secret (mail password) | |
+| Bhagavatam series as secondary lens | Not ingested in the MVP | The three Gita series (17 videos, 17.5 h) come first. |
+
+## 5. What is deferred, not deleted
+
+Multi-learner support, the reaction row, unsubscribe links, the welcome
+email and primer, reviewers and the review edition, the long-form page,
+the story track, corrections, the ops digest, per-call cost accounting
+beyond a logged total, and every item in technical spec Appendix B. Each
+has a finished design in the September specs and is picked up from there
+when a second learner exists.
+
+Open-sourcing is also deferred. The repository is public but unlicensed;
+no licence is added in this MVP (§10 Q1).
+
+## 6. Architecture
+
+```
+operator's machine (once)                 Cloud Run Job `deliver` (daily)
+-------------------------                 -------------------------------
+gita canon load   -> data/canon/          read state.json
+gita ingest       -> data/segments/       pick today's verse(s) from sequence
+gita embed        -> data/embeddings/     copy verse from canon
+gita sync         -> gs://<bucket>/       find teacher passage in segments
+                                          compose + validate (Gemini, Vertex)
+                                          send email (SMTP)
+                                          write lesson record, advance state
+```
+
+One Python package, `gita/`, with one command-line entry point. The same
+code runs on the operator's machine and in the job.
+
+### 6.1 Data, and where it lives
+
+| Data | Form | Location | In git? |
+|---|---|---|---|
+| Canon snapshot | JSON built from the pinned `gita/gita` commit | bucket, and `data/canon/` locally | No (rebuilt from the pin) |
+| Pack manifest (playlist and video IDs) | YAML | `packs/` in the repo | Yes |
+| Lesson sequence per chapter | JSON | `packs/` in the repo | Yes |
+| Transcript segments | JSON Lines, one file per video | bucket, and `data/segments/` locally | **Never** |
+| Segment embeddings | one array file, rebuildable | bucket, and `data/embeddings/` locally | Never |
+| Learner state (position, last sent date) | one small JSON object | bucket | No |
+| Lesson records (what was sent, with provenance) | one JSON object per day, write-once | bucket | No |
+
+The teacher's transcripts and translations are his content. They are kept
+privately for the owner's study and are never committed to this
+repository, in any branch, because git history is permanent and the
+repository is public. `data/` is git-ignored. The bucket is private and
+has object versioning turned on.
+
+### 6.2 Finding the teacher's passage
+
+1. Look up segments whose verse references include today's verse.
+2. If none, compare the verse's embedding against all segment embeddings
+   in memory and take the best match above the threshold.
+3. If none clears the threshold, send the lesson canon-only with the
+   fixed line from content §7.5.
+
+The threshold is tuned on hand-checked verses (content §10.2 T5), with a
+smaller sample than September planned: ten verses (§10 Q5).
+
+### 6.3 Sending exactly once
+
+The lesson record for a date is created only if absent. The job composes,
+validates, sends, then writes the record and advances the state.
+
+The lesson records are the truth about what was sent; the state file is a
+convenience derived from them. Every run begins by reconciling the two:
+if the newest lesson record's lesson number is at or beyond the state's
+next lesson, the state is repaired to one past it before anything else
+happens. So a run that wrote the record but failed to advance the state
+cannot cause the same lesson to be sent again the next day (M-2).
+
+After reconciling, if a record already exists for today, the run exits.
+A crash between the send and the record write can, rarely, repeat one
+email on a manual rerun; for one learner who is also the operator that is
+acceptable (technical Appendix B holds the stronger mechanism).
+
+### 6.4 How many verses in a day
+
+A lesson covers one verse by default. Verses are grouped when they form a
+single thought that does not stand apart, for example one sentence
+running across two verses. The model proposes the grouping for each
+chapter, aiming for lessons short enough to take in at one sitting: as a
+guide, two or three verses at most. This is a guide and not an enforced
+limit. The owner reads the real lessons, and the grouping guidance is
+adjusted from her feedback rather than fixed in advance. A chapter whose
+grouping has not been drafted is sent one verse a day.
+
+### 6.5 Language
+
+Python 3.13 throughout, as in technical spec D21. Rust is of interest to
+the owner as a learning project and is taken up separately, after the MVP
+runs.
+
+## 7. Requirements
+
+Each cites the September requirement it carries. A requirement not listed
+here is not in the MVP.
+
+| ID | Requirement | Carries |
+|---|---|---|
+| M-1 | One lesson is emailed each morning at a configured local time. | P0-1 |
+| M-2 | Lessons follow the sequence file in order; position survives restarts. | P0-2 |
+| M-3 | A failed run emails the operator the same day and does not advance position. | P0-3 |
+| M-4 | Every lesson has the five parts of §2, in order. | P0-7 |
+| M-5 | Sanskrit, transliteration and translation are byte-identical to the canon snapshot and never pass through a model. | P0-9, P0-19 |
+| M-6 | The teacher passage cites video ID and timestamp of a stored segment and links to that moment. | P0-10 |
+| M-7 | Teacher content comes only from stored segments; with no qualifying segment the lesson is canon-only and says so. | P0-11 |
+| M-8 | Only "What it means" and "A question to carry" are generated; both are labelled and pass validation before send. | P0-12 |
+| M-9 | Every lesson record stores model ID, prompt version, canon commit and transcript version. | P0-13 |
+| M-10 | A sent lesson record is never modified. | P0-15 |
+| M-11 | Ingestion is idempotent per window: a rerun skips windows already stored. | P0-20 |
+| M-12 | `gita explain <date>` prints a lesson's sources: the Telugu passage, its English, the segment IDs and timestamps. | P0-26 |
+| M-13 | No transcript text exists anywhere in the git repository. | new |
+
+## 8. Infrastructure: what exists and what is needed
+
+Inventory of project `gita-agent-prod` on 2026-12-27.
+
+| Piece | State today | MVP needs |
+|---|---|---|
+| Vertex AI (Gemini) | Enabled; transcription from a YouTube URL proven on a 5-minute clip in September | Use as is; re-verify the model ID |
+| Cloud Storage | One private bucket from v0 holding only the probe clip | One private bucket with versioning |
+| Cloud Run | API enabled, nothing deployed | One job |
+| Cloud Scheduler | API not enabled | Enable; one schedule |
+| Secret Manager | Two stale secrets (old AI Studio key, Pinecone key) | One secret: mail app password |
+| Service accounts | One from v0 with the Editor role | One narrowly scoped job account |
+| Firestore | API not enabled | Not used |
+| Pinecone | One empty v0 index, deleted 2026-12-27 | Not used |
+| Budget alert | $100/month alert created in September | Keep |
+| Transcripts | None | 17 videos ingested once |
+
+Expected cost: a one-time ingestion in the low tens of dollars (technical
+§16), then well under a dollar a month.
+
+## 9. How it gets built
+
+A small software factory: the owner holds this spec and the acceptance
+checks; agents build, review and fix in a loop; routine work merges on
+green checks and a clean review, and the owner is asked where her
+judgement is the point (§9.4).
+
+### 9.1 The loop
+
+```mermaid
+flowchart TD
+    spec["Spec and acceptance checks<br/>(owner)"] --> queue["Task queue<br/>small tasks, each citing M-n"]
+    queue --> build["Builder agent<br/>one task, one branch, tests first"]
+    build --> pr["Pull request"]
+    pr --> ci{"CI<br/>lint, types, unit tests,<br/>fidelity checks"}
+    ci -- "red" --> build
+    ci -- "green" --> review{"Review<br/>Greptile, then agent triage"}
+    review -- "real findings" --> build
+    review -- "clean, routine" --> main["main"]
+    review -- "clean, protected" --> owner{"Owner decides"}
+    owner -- "changes wanted" --> build
+    owner -- "approve" --> main
+    main --> run["Milestone<br/>owner tests the real thing"]
+    run -- "what we learned" --> spec
+    run --> log["learnings.md"]
+```
+
+Read it as three nested loops. The inner loop (builder, CI) runs without
+anyone watching until the checks are green. The middle loop (review)
+sends real findings back to the builder. The outer loop is the owner's:
+decide the protected changes, test what the system actually produced at
+each milestone (§9.7), and change the spec when reality disagrees with
+it.
+
+### 9.2 Who does what
+
+| Role | Who | Owns |
+|---|---|---|
+| Owner | Udaya | This spec, protected changes (§9.4), the milestone tests (§9.7), every decision in §10 |
+| Orchestrator | The lead agent session | Splitting work into tasks, briefing builders, triaging review findings, merging routine PRs, integration and end-to-end runs, the session report, the learnings log |
+| Builders | Parallel agent sessions, one per module, each in its own worktree and branch | Tests first, then code, for one task |
+| Reviewer | Greptile, on every pull request | Findings against the rules in `.greptile/` |
+| Gate | GitHub Actions | Lint, types, unit tests, and the fidelity checks |
+
+### 9.3 How Greptile is used
+
+- Greptile reviews each pull request when it is opened, using the rules
+  and context files in `.greptile/` on the base branch. Those rules are
+  rewritten against this spec before the first code PR; rules describing
+  the September architecture would flag correct code.
+- The orchestrator reads the review, checks each finding against the code
+  and this spec, and sorts it: real (fix it), wrong (say why in the PR),
+  or a spec gap (raise it with the owner). Real findings go back to the
+  builder.
+- After fixes, a re-review is requested with an `@greptileai` comment.
+  Greptile edits its original summary in place rather than posting a new
+  one, so the triage watches that comment's update time.
+- A PR merges when CI (continuous integration: the automatic lint, type
+  and test checks) is green and the findings are fixed or answered; who
+  merges is set by §9.4. Greptile never approves or merges on its own.
+- Reviews cost credits. Pull requests are sized to one module or one
+  task: small enough to review well, not so small that credits go on
+  trivia. Docs-only changes can skip review at the owner's discretion.
+- If Greptile is unavailable, the orchestrator runs an agent code review
+  instead and says so in the PR, so the loop never waits on one service.
+
+### 9.4 Who merges, and when the owner is asked
+
+Agreed by the owner on 2026-12-27.
+
+**The orchestrator merges a PR without asking when all of these hold:**
+
+- CI is green.
+- Greptile's findings are fixed, or answered with a reason in the PR.
+- The PR touches nothing on the protected list.
+
+**The owner decides (the protected list):**
+
+- Changes to this spec.
+- Changes to the fidelity tests: verse copied exactly (M-5), teacher
+  content only from stored segments (M-7), generated text labelled and
+  validated (M-8), no transcripts in git (M-13).
+- Anything that spends real money or reaches the outside world: the full
+  ingestion run, deploying the job, turning on the schedule, the first
+  real email.
+- Deleting anything that cannot be recreated.
+
+`main` is protected in GitHub so that a merge with red CI is refused for
+everyone. Nobody pushes to `main` directly.
+
+**How the owner follows along without reading code:**
+
+- Every PR description says in plain English what was built, which M-n
+  requirements it covers, which tests were added, and the test results.
+- Each working session ends with a short report: what merged, what
+  Greptile found, what was pushed back on and why, and what is waiting
+  for the owner.
+- The orchestrator reaches out whenever something needs the owner's
+  judgement, whether or not it is on the list: an ambiguity in this spec,
+  a surprising result, a trade-off between requirements.
+- The owner's real review is of the output, at the milestones in §9.7.
+
+### 9.5 Rules of the factory
+
+1. **Spec and interfaces first, single-threaded.** This document agreed;
+   the segment, sequence, state and lesson record shapes fixed as typed
+   models with tests; CI in place; `.greptile/` rewritten.
+2. **Modules in parallel, one branch and PR each.** `canon`; `ingest`;
+   `retrieval`; `compose` with validation and rendering; `deliver` with
+   mail and state.
+3. **Builders cannot weaken the acceptance checks.** The tests for M-5,
+   M-7, M-8 and M-13 (the fidelity tests) change only by the owner's
+   decision.
+4. **Real runs before trust.** One real video ingested and hand-checked
+   before the other sixteen; one real email before the schedule is on.
+5. **Housekeeping travels with the work.** Each merged PR updates the
+   README status and the GitHub repository description when what the
+   project is or does has changed, and adds to `learnings.md` when
+   something was learned.
+
+### 9.6 Branches
+
+| Branch | Purpose | Fate |
+|---|---|---|
+| `main` | Trunk | Keep |
+| `mvp/2026-12-spec` | This spec and the day-four learnings | Delete after its PR merges |
+| `phase-1/skeleton` | One September learnings commit, already contained in `mvp/2026-12-spec` | Delete after the spec PR merges |
+| `chore/add-license` | Apache-2.0 licence on the old v0 tree | Deleted 2026-12-27; open-sourcing deferred |
+| `v0-legacy` (tag) | The v0 code | Keep |
+
+### 9.7 Milestones and what the owner tests
+
+Progress is tracked by milestones, each ending in something the owner
+can try herself. A milestone is passed when she says so. Times are rough.
+
+| # | Day | What exists | What Udaya does | Passes when |
+|---|---|---|---|---|
+| 0 | 1 | Agreed spec; record shapes; CI; review rules | Reads a one-page summary of the four record shapes (10 min) | The shapes make sense to her and the first reviewed PR has merged |
+| 1 | 2 | Canon loaded | Reads five verses as the system prints them, against a Gita she trusts (15 min) | Sanskrit, transliteration and translation are right and attributed |
+| 2 | 2 | One full video transcribed | Plays the video at ten timestamps and compares with the Telugu and English segments (30 min) | The Telugu is what he says and the English is faithful. **Her yes releases the other sixteen videos (the main spend).** |
+| 3 | 3 | All 17 videos transcribed; passage matching | For ten verses, reads the passage the system matched (30 min) | Each passage is about its verse, or is correctly reported as "none found" |
+| 4 | 4 | Ten complete lessons, on screen | Reads them as she would in the morning; notes on tone, length, grouping, and whether the teacher's passage rings true (45 min) | She would be glad to receive them. Her notes adjust the prompts and the grouping guidance. |
+| 5 | 5 | Job deployed | Creates the Gmail app password; approves the deploy; receives one test lesson and opens it on her phone (20 min) | It arrives, reads well on the phone, and the video link opens at the right moment |
+| 6 | 7 | Schedule on | Approves switching it on; reads the first scheduled lessons | A lesson arrives at 07:00 Eastern without anyone touching anything |
+
+Day 6 is buffer for whatever milestones 4 and 5 turn up. After milestone
+6 the owner's feedback on daily lessons is the input to the next round.
+
+## 10. Decisions and open questions
+
+Decided by the owner on 2026-12-27:
+
+| # | Question | Decision |
+|---|---|---|
+| Q1 | Does the repository stay public while unlicensed? | Yes. No licence for now; transcripts never enter it. |
+| Q2 | Mail mechanism? | Gmail SMTP with an app password, stored as the one secret. |
+| Q3 | Delivery time? | 07:00 America/New_York. |
+| Q4 | One verse per lesson, or grouped by idea? | Grouped where the model proposes that verses form one thought; short lessons as a guide, no hard limit; tuned from the owner's feedback on real lessons (§6.4). |
+| Q7 | Language? | Python for the MVP; Rust discussed separately later (§6.5). |
+
+Set by recommendation, to be revisited if the owner prefers otherwise:
+
+| # | Question | Working answer |
+|---|---|---|
+| Q5 | How many verses are hand-checked to tune retrieval? | Ten. |
+
+Still open:
+
+| # | Question | Recommendation | Blocking |
+|---|---|---|---|
+| Q6 | Remove the two stale secrets (`google-api-key`, `pinecone-api-key`)? The empty Pinecone index `gita-videos` was deleted on 2026-12-27 at the owner's instruction. | Yes, after the MVP runs | No |
+
+## 11. How this spec changes
+
+By pull request, with the reason in the commit. Product spec §6.2 changes
+only by the owner's explicit decision. When the MVP has run cleanly and a
+second learner is wanted, this document is closed with a dated note and
+work resumes from the September specs, carrying forward whatever the MVP
+taught.

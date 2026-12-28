@@ -253,40 +253,6 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 - **Evidence.** Commits a946d5f (after pass one) and 4b6ec30 (after pass
   two); finding counts 81 → 35.
 
-### Review loops converge on completeness, not on simplicity
-
-- **Observation.** Seven independent review passes on the technical spec
-  found 81, 35, 27, 13, 11, 4, and 3 issues. Each finding was real and each
-  fix was correct. The delivery mechanism went from one paragraph to a
-  state machine with seven statuses, six document kinds, per-kind
-  preconditions, a 180-second timeout sweep, welcome attempt numbers, an
-  "uncertain" state for lost responses, key-rotation grace periods, and a
-  dozen operator recovery commands. The owner read it and said: I think
-  this might be over-complicated. She was right.
-- **Lesson.** A reviewer's job is to find what is wrong; it has no
-  incentive to find what is unnecessary. Every pass asked "what breaks?"
-  and never "what could we not build?" Seven passes of that produce a
-  design that is correct for a thousand learners and heavy for one. The
-  question "is this proportionate to v1?" has to be asked by a person
-  holding a complexity budget, and it has to be asked between passes, not
-  after.
-- **Lesson.** Distinguish the guarantee from the mechanism. The product
-  spec's guarantees (never send twice, never skip silently, fidelity over
-  completeness) are load-bearing. The mechanism that enforces them can be
-  as small as one create-if-absent document and a failure notification
-  when the only learner is also the operator who reads the notification.
-  The elaborated machine is the right answer for v2 and belongs in a
-  hardening backlog, not in v1.0.
-- **Lesson.** Stop signals for a review loop, revised: the count is
-  converging *and* the findings are no longer changing behavior *and* a
-  human has judged the result proportionate. The third condition is the
-  one the loop cannot supply.
-- **Practical note.** Sub-agents reading three thousand lines stalled
-  twice; giving them exact line ranges and a word cap made the later
-  passes take under two minutes. Narrow the reader as the target narrows.
-- **Evidence.** Commits 4755707 through 95d912d; the seven pass results in
-  the session transcript; the owner's message that stopped the loop.
-
 ### When the human's question is better than the spec
 
 - **Observation.** Three of the day's most consequential changes came from
@@ -339,6 +305,186 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
   and in skills alike, can hold a more capable model below what it could
   do.
 
+## 2026-09-16 · Day three: convergence, simplification, and the first reviewed PR
+
+### Review loops converge on completeness, not on simplicity
+
+- **Observation.** Seven independent review passes on the technical spec
+  found 81, 35, 27, 13, 11, 4, and 3 issues. Each finding was real and each
+  fix was correct. The delivery mechanism went from one paragraph to a
+  state machine with seven statuses, six document kinds, per-kind
+  preconditions, a 180-second timeout sweep, welcome attempt numbers, an
+  "uncertain" state for lost responses, key-rotation grace periods, and a
+  dozen operator recovery commands. The owner read it and said: I think
+  this might be over-complicated. She was right.
+- **Lesson.** A reviewer's job is to find what is wrong; it has no
+  incentive to find what is unnecessary. Every pass asked "what breaks?"
+  and never "what could we not build?" Seven passes of that produce a
+  design that is correct for a thousand learners and heavy for one. The
+  question "is this proportionate to v1?" has to be asked by a person
+  holding a complexity budget, and it has to be asked between passes, not
+  after.
+- **Lesson.** Distinguish the guarantee from the mechanism. The product
+  spec's guarantees (never send twice, never skip silently, fidelity over
+  completeness) are load-bearing. The mechanism that enforces them can be
+  as small as one create-if-absent document and a failure notification
+  when the only learner is also the operator who reads the notification.
+  The elaborated machine is the right answer for v2 and belongs in a
+  hardening backlog, not in v1.0.
+- **Lesson.** Stop signals for a review loop, revised: the count is
+  converging *and* the findings are no longer changing behavior *and* a
+  human has judged the result proportionate. The third condition is the
+  one the loop cannot supply.
+- **Practical note.** Sub-agents reading three thousand lines stalled
+  twice; giving them exact line ranges and a word cap made the later
+  passes take under two minutes. Narrow the reader as the target narrows.
+- **Evidence.** Commits 4755707 through 95d912d; the seven pass results in
+  the session transcript; the owner's message that stopped the loop.
+
+### Sub-agents stall on whole-file reads; give them line ranges
+
+- **Observation.** The fifth review pass failed twice with "no progress for
+  600 seconds" while reading three files totalling about 3,300 lines. The
+  retry was told exact line ranges to read with offset and limit, and to
+  keep its answer under a word cap. It finished in two and a half minutes.
+  The sixth and seventh passes, scoped the same way, took under two minutes
+  each.
+- **Lesson.** As the review target narrows, narrow the reader. A sub-agent
+  asked to "read all three documents" spends its budget on context it will
+  not use and can stall before it writes a word. State the line ranges,
+  the scenarios to trace, and the output cap.
+
+### The simplification pass: keep the guarantee, shrink the mechanism
+
+- **Observation.** After the owner stopped the review loop, the delivery
+  section was cut from seven statuses to four, six document kinds to four,
+  and a dozen recovery commands to three, in one pass with the owner
+  choosing the line. Nothing was discarded: every removed mechanism went
+  into an appendix with the scenario it addresses and the point at which it
+  becomes worth building.
+- **Lesson.** "Keep the guarantee, shrink the mechanism" is the move. The
+  product guarantees (never send twice, never skip silently) did not
+  change; the machinery that enforces them was sized to one learner who is
+  also the operator. The appendix is what makes the cut safe: the work of
+  seven reviews is scheduled against evidence rather than lost.
+- **Evidence.** Technical spec §8 and Appendix B; commit 2a274db.
+
+### The first PR under our own review rules
+
+- **Observation.** The clean-slate PR, docs only, was reviewed by Greptile
+  under the twelve rules derived from the technical spec. Score 0 of 5,
+  four findings, every one real: a retry path that could double-send when
+  two runs overlapped, a missed-window scan that only looked back two
+  days, a product-spec claim that a forwarded link "opens for no one
+  else" which a bearer token cannot deliver, and a timestamp contract
+  stated two different ways in two specs. Each finding cited the rule it
+  fired under and the spec section it contradicted. Fixed in one commit;
+  re-review 5 of 5.
+- **Lesson.** Rules written as "this document must be consistent with that
+  section" work, on documents as well as code. The reviewer had the specs
+  as context and used them. The one overclaim it caught in the product
+  spec had survived seven independent passes that were reading for
+  mechanism, not for promises.
+- **Lesson.** Greptile does not post a new comment on re-review. It edits
+  its original summary in place, increments "Reviews (N)", changes the
+  last-reviewed commit, and reacts with a thumbs-up on the request. A
+  triage loop that waits for a new comment waits forever. Detect the
+  edit.
+- **Evidence.** PR #1; commits 16307c3 and aa1487f.
+
+### Phase 0 complete
+
+- The specs and the review rules are on `main`; the v0 code is a tag.
+  Sixteen calendar days from "let's redesign" to a merged clean slate,
+  across four working sessions with the owner. The next PR is the first
+  with code in it, and it will be reviewed the same way.
+
+---
+
+## 2026-12-27 · Day four: coming back after three months
+
+### A finished spec is not progress you can run
+
+- **Observation.** The project sat untouched from 2026-09-16 to
+  2026-12-27. On return, `main` held about 3,600 lines of specification
+  and no code. The plan on file needed roughly twenty sessions and two
+  thirty-day gates. The owner had seven days.
+- **Lesson.** Spec-driven development has its own failure mode: the spec
+  becomes the product. Seven review passes hardened a delivery state
+  machine for software that did not exist. A spec should be only as long
+  as the next thing to be built needs, and something should run end to
+  end before the second review pass.
+- **Evidence.** `git ls-files` on `main` at 3e171d9; `docs/task_plan.md`.
+
+### Take inventory before you plan
+
+- **Observation.** A read-only inventory of the cloud project took a few
+  minutes and changed the conversation. Of twelve designed pieces, one
+  was proven (Gemini transcribing from a YouTube URL). The database and
+  scheduler APIs were not even enabled, the vector index was empty, and
+  both stored secrets were stale. The owner's sense that the
+  infrastructure was "heavy" was right, and none of the weight had been
+  built yet.
+- **Lesson.** After any gap, list what actually exists before reading
+  what was planned. The documents describe intent; the consoles describe
+  reality. The gap between them is the real starting point.
+- **Evidence.** `docs/mvp_spec.md` §8.
+
+### The design was sized for users who do not exist
+
+- **Observation.** Most of the September machinery (signed link tokens,
+  a web service for reactions, a database, learner isolation, a digest)
+  protects other learners' data. There is one learner, and she is the
+  operator. Removing the imagined users removed the vector index, the
+  database, the web service and two of three jobs, without touching what
+  a lesson is.
+- **Lesson.** Separate the guarantee from the mechanism, then ask who the
+  mechanism is for. Keep the guarantee (here, the fidelity contract) and
+  build only the mechanism today's users need. The fuller design is not
+  wasted; it is the map for later.
+- **Lesson.** At small scale, files beat services. A few thousand
+  transcript segments are a dictionary lookup and one matrix
+  multiplication, not a vector database.
+- **Evidence.** `docs/mvp_spec.md` §4.
+
+### Storing someone else's content: private copy, not redistribution
+
+- **Observation.** Committing transcripts to git looked convenient
+  (history, diffs, backup). The repository is public, and the transcripts
+  are the teacher's discourses in full. The answer was a private bucket
+  with versioning, a git-ignored local copy, and only playlist IDs in
+  the repo.
+- **Lesson.** Decide where third-party content lives before generating
+  it, because git history is permanent. And do not re-derive it on every
+  run: a model will not produce the same transcript twice, and citations
+  need a source that holds still.
+
+### A paid dependency in the loop can stop silently
+
+- **Observation.** The review bot had been paused since 2026-10-31 at
+  zero credits with no card on file. Nothing failed loudly; there were
+  simply no reviews.
+- **Lesson.** Any external service in an automated loop needs a visible
+  "is it alive" check, and the loop needs a fallback reviewer so it does
+  not depend on one subscription.
+
+### What a software factory is, for a project this size
+
+- **Observation.** The owner asked what a "software factory" means in
+  practice. Working answer: the human owns the spec and the acceptance
+  checks; agents build, review and fix in a loop until the checks pass;
+  the human merges and judges the output for taste. Five parts: spec,
+  acceptance scenarios the builders cannot weaken, a queue of small
+  tasks, builder agents (one task, one PR), and gates on every PR.
+- **Lesson.** Multiple agents help only after the work is split along
+  clean boundaries. Agree the spec and the shared data shapes
+  single-threaded first; then build modules in parallel. Swarm earlier
+  and four agents hold four ideas of what a segment is.
+- **Lesson.** In September we built the spec and the review gate and
+  skipped the part in the middle that produces software. A factory with
+  no production line is a quality department.
+- **Evidence.** `docs/mvp_spec.md` §9.
+
 ---
 
 ## Article outline (evolving)
@@ -372,6 +518,11 @@ grand). Themes, each mapping to entries above:
    aware, least-privilege, host-less observability; the design had all of
    them before anyone said the word. (Running thread; to be filled from
    implementation.)
+
+10. **The spec that ate the project, and the inventory that rescued
+    it.** Three months away, 3,600 lines of spec, no code; sizing the
+    mechanism to the users who exist; files over services; what a
+    software factory needs besides a spec and a reviewer.
 
 Open questions for the article: how much of the nuance is specific to a
 solo project with a single owner; what changed once Greptile and the triage

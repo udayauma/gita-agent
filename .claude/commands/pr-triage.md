@@ -27,8 +27,11 @@ Greptile posts as `greptileai` and typically takes ~3 minutes. Check both signal
 
 ```
 gh pr checks --json name,state,link
-gh pr view --json comments --jq '.comments[] | select(.author.login | test("greptile"; "i")) | {createdAt, body}'
+gh pr view --json headRefOid,comments --jq '{head: .headRefOid, greptile: [.comments[] | select(.author.login | test("greptile"; "i")) | {createdAt, updatedAt, body}]}'
 ```
+
+The summary comment names the commit it covered ("Last reviewed commit") and a count
+("Reviews (N)"). Note both, and the PR's current head commit.
 
 Read the state:
 
@@ -38,8 +41,17 @@ Read the state:
 - **Comment present with 👀** → still analyzing. Report "in progress" and stop.
 - **Comment present with 😕** → the review failed. Report that, and tell the user they
   can retry by commenting `@greptileai` on the PR themselves.
-- **Comment present with 👍, or a completed status check** → review landed. Continue to
-  step 2.
+- **Comment present with 👍, or a completed status check** → a review has landed.
+  Continue to step 2 only if it is the review you are waiting for: on a first review,
+  any landed review counts; after a re-review request, the summary's "Last reviewed
+  commit" must be the PR's current head (or its `updatedAt` must be later than the
+  request comment and "Reviews (N)" must have increased). Otherwise report "re-review
+  in progress" and stop.
+
+**Re-reviews are edits, not new comments.** After an `@greptileai` request, Greptile
+edits its original summary comment in place: `updatedAt` moves, "Reviews (N)" increments,
+"Last reviewed commit" changes, and it reacts 👍 on the request comment. Detect a
+re-review by those signals, not by waiting for a new comment.
 
 When the review has not landed, keep the output to a single line. These polls repeat;
 they should be quiet until there is something to say.
@@ -91,8 +103,10 @@ NOTED (P2)
 Recommend: <fix these | merge as-is | needs your call on X>
 ```
 
-Then **stop and wait**. Do not fix anything. Do not push. Do not comment on the PR. Do
-not merge. The user decides what happens next; ask which findings they want addressed.
+This command itself only reports. What happens next follows `docs/mvp_spec.md` §9.4:
+the orchestrating session fixes confirmed findings, answers disputed ones in the PR,
+and merges routine PRs when CI is green; changes to the spec or `tests/fidelity/`, and
+anything marked needs-a-human-call, go to the owner.
 
 If this command is running inside `/loop`, end the loop once a review has landed and
 been triaged — the polling is done, and what follows needs a person.
@@ -101,5 +115,5 @@ been triaged — the polling is done, and what follows needs a person.
 
 `triggerOnUpdates` is `false` in `.greptile/config.json`, so pushing new commits does
 **not** re-trigger a review. A re-review costs 1 credit and must be requested by
-commenting `@greptileai` on the PR — that is the user's call to make, not yours. Tell
-them it is the next step; do not post it for them.
+commenting `@greptileai` on the PR. Request one only after real findings have been
+fixed, not after every push.

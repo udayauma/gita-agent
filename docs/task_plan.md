@@ -1,5 +1,10 @@
 # Gita Agent — Task Plan (v1)
 
+> **2026-12-27:** The scope and architecture being built now are set by
+> [`mvp_spec.md`](mvp_spec.md). Where the two disagree, the MVP spec wins.
+> This document remains the reference design for the hosted, multi-learner
+> version.
+
 | | |
 |---|---|
 | **Status** | Draft for review |
