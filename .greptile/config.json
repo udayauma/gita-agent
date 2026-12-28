@@ -12,111 +12,110 @@
   "fixWithAI": true,
   "shouldUpdateDescription": false,
   "fileChangeLimit": 80,
-  "ignorePatterns": ".venv/**\nvenv/**\n__pycache__/**\n*.py[cod]\nhtmlcov/**\n.pytest_cache/**\ndist/**\nbuild/**\n*.egg-info/**\ndocs/archive/**\naudit/golden/**\naudit/evals/**",
+  "ignorePatterns": ".venv/**\nvenv/**\n__pycache__/**\n*.py[cod]\nhtmlcov/**\n.pytest_cache/**\ndist/**\nbuild/**\n*.egg-info/**\ndocs/archive/**\ndata/**",
   "autoApprove": {
     "enabled": false
   },
-  "instructions": "Python 3.13 project: Gita Agent, a service that emails one short Bhagavad Gita lesson per day to a private learner, built from a public-domain canon plus a teacher's transcribed Telugu discourses. Three Cloud Run Jobs (ingest, deliver, digest) and one small Cloud Run Service (links) in one package `gita/`, on Firestore, Cloud Storage, Pinecone, Vertex AI (Gemini), and the Gmail API. No agent framework in v1. Everything is specified: docs/product_spec.md (what a lesson is and the fidelity contract in section 6.2), docs/content_spec.md (where every word comes from), docs/technical_spec.md (architecture, records, sequences, tests). The project is developed test-first; deterministic unit tests with fakes live in tests/unit, live contract tests in tests/contract, and model-dependent evals in tests/evals. Judge every change against the specs it cites. Prioritise fidelity (no model-generated text in verse or teacher fields), idempotency of delivery, secret hygiene, and immutability of sent lessons over style. Do not comment on formatting, import order, naming, or docstrings.",
+  "instructions": "Python 3.13 project: Gita Agent, a private single-learner service that emails one short Bhagavad Gita lesson each morning, built from a public-domain canon plus a teacher's transcribed Telugu discourses. The governing document is docs/mvp_spec.md (2026-12). It wins wherever it conflicts with the September documents (docs/product_spec.md, docs/content_spec.md, docs/technical_spec.md, docs/task_plan.md), which are frozen reference designs for a later multi-learner version. MVP architecture: one package `gita/` with a CLI; one Cloud Run Job `deliver` on a daily schedule; transcript segments as JSON Lines files searched in memory; learner state and write-once lesson records as objects in a private Cloud Storage bucket; Gemini on Vertex AI; Gmail SMTP. There is no Firestore, no Pinecone, no links web service, no digest, and one learner. Do not suggest adding any of those, or multi-learner hardening; they are deliberately deferred (mvp_spec section 5). Developed test-first. Prioritise fidelity (no model output in verse fields; teacher text only from stored segments), keeping transcripts out of git, send-once delivery, and secret hygiene over style. Do not comment on formatting, import order, naming, or docstrings.",
   "rules": [
     {
-      "id": "no-secrets-no-api-keys",
-      "rule": "Flag any credential, API key, OAuth token, service-account JSON, or signing key appearing literally in source, tests, config, Dockerfiles, or deploy scripts. Every Google Cloud call must use Application Default Credentials (the service account); the only permitted third-party key is Pinecone's, read from Secret Manager. A `GOOGLE_API_KEY` or AI Studio key anywhere is a finding.",
+      "id": "no-secrets",
+      "rule": "Flag any credential, API key, app password, OAuth token, or service-account JSON appearing literally in source, tests, config, Dockerfiles, workflows, or deploy scripts. Google Cloud calls use Application Default Credentials. The only secret the MVP has is the mail app password, read from Secret Manager or an environment variable at run time. A `GOOGLE_API_KEY`, AI Studio key, or Pinecone key anywhere is a finding.",
       "severity": "high"
     },
     {
-      "id": "tests-accompany-behavior",
-      "rule": "A PR that adds or changes behavior in `gita/` without a corresponding change in `tests/unit` is a finding. Changed error paths and new branches need cases, not only the happy path. Tests must use the fakes in `tests/fakes`; patching SDK internals with unittest.mock is a finding.",
-      "scope": [
-        "gita/**"
-      ],
+      "id": "no-transcripts-in-git",
+      "rule": "No teacher transcript or translation text may be committed (mvp_spec M-13). Flag any added file under `data/`, any committed segment or embedding file, and any test fixture containing real transcript text. Fixtures must be short synthetic passages clearly marked as invented. Pack manifests may contain playlist and video IDs and titles only.",
       "severity": "high"
     },
     {
       "id": "fidelity-verse-and-teacher",
-      "rule": "The verse fields of a lesson (Sanskrit, transliteration, translation) must be copied from the canon store and must never pass through a model call. The teacher passage must be produced by the paraphrase step from a stored transcript span and its cited segment IDs must be validated against the store. Any code path that lets model output reach verse fields, or composes teacher text without a stored span, is a P0 finding (product spec P0-9, P0-11).",
-      "scope": [
-        "gita/compose/**",
-        "gita/retrieval/**",
-        "gita/canon/**"
-      ],
-      "severity": "high"
-    },
-    {
-      "id": "validation-rows-covered",
-      "rule": "`gita/compose/validate.py` implements every row of content spec section 5.4. A change to it must keep every row covered by a test in `tests/unit`; removing or weakening a check (structure, byte-identity, attribution, retrieval-only, trace present, quotation marks, hard-tier banned words, length, provenance, links) is a finding.",
-      "scope": [
-        "gita/compose/validate.py"
-      ],
-      "severity": "high"
-    },
-    {
-      "id": "external-calls-bounded-and-traced",
-      "rule": "Every call to Vertex AI, Pinecone, Firestore, Cloud Storage, Gmail, YouTube (yt-dlp), or GitHub must have a timeout, a bounded retry with backoff on retryable errors only, and an OpenTelemetry span carrying `lesson_id` or `window_id`. Every Vertex call must record a `model_calls` document with token counts and priced cost at call time.",
+      "rule": "The verse fields of a lesson (Sanskrit, transliteration, translation) must be copied from the canon snapshot and must never pass through a model call (M-5). Teacher content must come from stored segments and cite a segment ID, video ID and timestamp that exist in the store; with no qualifying segment the lesson is canon-only and says so (M-6, M-7). Only 'What it means' and 'A question to carry' are generated, are labelled, and pass validation before send (M-8). Any code path that breaks one of these is a high finding.",
+      "severity": "high",
       "scope": [
         "gita/**"
-      ],
-      "severity": "high"
+      ]
     },
     {
-      "id": "structlog-only-no-pii",
-      "rule": "Use the project's structlog logger. `print()` and the bare `logging` module are findings in `gita/`. Log lines must never contain transcript text, translation text, lesson body text, or a learner's email address.",
+      "id": "fidelity-tests-are-protected",
+      "rule": "Tests under `tests/fidelity/` encode M-5, M-7, M-8 and M-13 and change only by the owner's decision (mvp_spec section 9.4). Flag any PR that deletes, weakens, skips, or loosens an assertion in `tests/fidelity/`, or that makes those tests pass by special-casing test inputs in production code. Adding stricter cases is fine.",
+      "severity": "high",
+      "scope": [
+        "tests/fidelity/**",
+        "gita/**"
+      ]
+    },
+    {
+      "id": "tests-accompany-behavior",
+      "rule": "A PR that adds or changes behavior in `gita/` without a corresponding change under `tests/` is a finding. Error paths and new branches need cases, not only the happy path. Unit tests must not call real external services; live calls belong in `tests/contract/` behind the `GITA_LIVE_TESTS` flag.",
+      "severity": "high",
       "scope": [
         "gita/**"
-      ],
-      "severity": "medium"
+      ]
     },
     {
-      "id": "immutability-and-delivery-state",
-      "rule": "A lesson record and its trace are never modified after the delivery is sent; corrections create a new pack version. A delivery document's status only moves pending -> sent | failed | blocked, plus failed -> sent on a retry inside the window, and every write to a delivery document happens in a Firestore transaction that reads it first. Code that updates a sent lesson's parts, or writes delivery status outside a transaction, is a finding (technical spec sections 6.5 and 8.4).",
+      "id": "send-once-and-immutable",
+      "rule": "A lesson record for a date is created only if absent and never modified after it is written (M-10, mvp_spec 6.3). The learner's position advances only after a successful send, and a failed run must notify the operator without advancing (M-2, M-3). Flag overwrites of lesson records, position advancing before send, and any path where a rerun on the same date sends a second lesson when a record already exists.",
+      "severity": "high",
       "scope": [
         "gita/deliver/**",
         "gita/store/**"
-      ],
-      "severity": "high"
+      ]
     },
     {
-      "id": "erasure-covers-every-learner-collection",
-      "rule": "Every Firestore collection or Cloud Storage prefix that stores learner-scoped data must be deleted by `gita/store/erase.py` and covered by its test. A PR that adds a learner-scoped record without extending erasure is a finding (product spec P2-9).",
+      "id": "ingestion-idempotent",
+      "rule": "Ingestion must skip windows already stored, so a rerun never re-pays for or overwrites completed work (M-11). Flag unconditional overwrites of stored window or segment files.",
+      "severity": "medium",
       "scope": [
-        "gita/store/**",
-        "gita/deliver/**",
-        "gita/links/**"
-      ],
-      "severity": "high"
+        "gita/ingest/**"
+      ]
     },
     {
-      "id": "prompts-and-pack-artifacts-versioned",
-      "rule": "Files under `packs/*/prompts/` and the pack artifacts (`sequence.json`, `chapter_openings.json`, `episodes.json`, `primer.md`, `texts.yaml`, `banned_words.yaml`, `canon_overrides.json`) change only with a bump of `manifest.yaml` `version`. A prompt change must reference an eval report under `audit/evals/` in the PR description. Reviewed artifacts keep their per-chapter or per-video review status unless the reviewed content itself changed.",
+      "id": "external-calls-bounded",
+      "rule": "Every call to Vertex AI, Cloud Storage, SMTP, or YouTube must have a timeout and a bounded retry with backoff on retryable errors. Unbounded loops over paid model calls are a finding.",
+      "severity": "medium",
       "scope": [
-        "packs/**"
-      ],
-      "severity": "medium"
+        "gita/**"
+      ]
     },
     {
-      "id": "message-types-in-lockstep",
-      "rule": "A new outbound message type must appear in all three places at once: the `MessageType` enum (product spec P0-6 list), `texts.yaml`, and the subject-line table in content spec section 7.9. One without the others is a finding.",
+      "id": "logs-carry-no-content-or-secrets",
+      "rule": "Use the `logging` module, not `print()`, inside `gita/` (the CLI's user-facing output excepted). Log lines must never contain transcript text, translation text, the mail password, or the learner's email address. IDs, counts, timestamps and durations are fine.",
+      "severity": "medium",
+      "scope": [
+        "gita/**"
+      ]
+    },
+    {
+      "id": "provenance-on-lessons",
+      "rule": "Every lesson record stores the model ID, prompt version, canon commit and transcript version that produced it (M-9). Prompts live in versioned files; changing a prompt's text without changing its version is a finding.",
+      "severity": "medium",
       "scope": [
         "gita/**",
-        "packs/**",
-        "docs/content_spec.md"
-      ],
+        "packs/**"
+      ]
+    },
+    {
+      "id": "mvp-scope",
+      "rule": "Flag code or configuration that introduces anything mvp_spec section 5 defers: Firestore, Pinecone or any vector database, a web service for links or reactions, multiple learners, reviewers, a digest job, or the story track. Flag edits to the frozen September documents (docs/product_spec.md, docs/content_spec.md, docs/technical_spec.md, docs/task_plan.md) other than a pointer note.",
       "severity": "medium"
     },
     {
-      "id": "docs-consistent-with-product-spec",
-      "rule": "Changes under `docs/` are reviewed for consistency with `docs/product_spec.md` section 6.2 (what a lesson never does) and section 9 (requirements). A technical or content change that contradicts a P0 without changing the product spec in the same PR is a finding; a change to a load-bearing product section (6.2, 5, 3) must say in the PR description that the owner decided it.",
+      "id": "docs-consistent-with-mvp-spec",
+      "rule": "Changes under `docs/` and to `README.md` are checked for consistency with docs/mvp_spec.md and with the fidelity contract in docs/product_spec.md section 6.2. A document that promises something the MVP spec defers, or contradicts a numbered M-n requirement, is a finding.",
+      "severity": "medium",
       "scope": [
-        "docs/**"
-      ],
-      "severity": "medium"
+        "docs/**",
+        "README.md"
+      ]
     },
     {
       "id": "no-test-only-prod-branches",
-      "rule": "Flag production code that branches on test state (e.g. checking `PYTEST_CURRENT_TEST` or `GITA_LIVE_TESTS`) for any purpose other than the documented OpenTelemetry export gating in `gita/observability.py`.",
+      "rule": "Flag production code that branches on test state (for example checking `PYTEST_CURRENT_TEST` or `GITA_LIVE_TESTS`).",
+      "severity": "medium",
       "scope": [
         "gita/**"
-      ],
-      "severity": "medium"
+      ]
     }
   ]
 }
