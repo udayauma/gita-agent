@@ -16,10 +16,12 @@ into its own storage.
 
 ## Status
 
-**v1 (private MVP) — specs complete, implementation starting at phase 0.** See `docs/task_plan.md`.
+**Private MVP, re-scoped 2026-12-27.** One learner, one daily job, no database or
+vector index. See [`docs/mvp_spec.md`](docs/mvp_spec.md). No implementation yet.
 
 | Document | Purpose |
 |---|---|
+| [`docs/mvp_spec.md`](docs/mvp_spec.md) | **Current scope.** The slim MVP being built now; wins where it conflicts with the documents below |
 | [`docs/product_spec.md`](docs/product_spec.md) | What we are building, for whom, and what a lesson is |
 | [`docs/content_spec.md`](docs/content_spec.md) | Canon, teacher packs, lesson sequence, fixed texts, audit log |
 | [`docs/technical_spec.md`](docs/technical_spec.md) | Architecture, protocols, data model, ingestion and delivery, tests and evals, decision log |
@@ -29,9 +31,9 @@ into its own storage.
 
 ## Stack (planned)
 
-Python 3.13 · Gemini on Vertex AI · Cloud Run Jobs + Cloud Scheduler · Pinecone · email.
+Python 3.13 · Gemini on Vertex AI · one Cloud Run Job + Cloud Scheduler · Cloud Storage · email.
 No agent framework in v1; Google ADK arrives in v2 for reply-to-lesson conversation.
 
 ## License
 
-Apache-2.0 (pending; see `chore/add-license`).
+Not yet licensed. Open-sourcing is deferred; all rights reserved for now.

@@ -401,6 +401,92 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-27 · Day four: coming back after three months
+
+### A finished spec is not progress you can run
+
+- **Observation.** The project sat untouched from 2026-09-16 to
+  2026-12-27. On return, `main` held about 3,600 lines of specification
+  and no code. The plan on file needed roughly twenty sessions and two
+  thirty-day gates. The owner had seven days.
+- **Lesson.** Spec-driven development has its own failure mode: the spec
+  becomes the product. Seven review passes hardened a delivery state
+  machine for software that did not exist. A spec should be only as long
+  as the next thing to be built needs, and something should run end to
+  end before the second review pass.
+- **Evidence.** `git ls-files` on `main` at 3e171d9; `docs/task_plan.md`.
+
+### Take inventory before you plan
+
+- **Observation.** A read-only inventory of the cloud project took a few
+  minutes and changed the conversation. Of twelve designed pieces, one
+  was proven (Gemini transcribing from a YouTube URL). The database and
+  scheduler APIs were not even enabled, the vector index was empty, and
+  both stored secrets were stale. The owner's sense that the
+  infrastructure was "heavy" was right, and none of the weight had been
+  built yet.
+- **Lesson.** After any gap, list what actually exists before reading
+  what was planned. The documents describe intent; the consoles describe
+  reality. The gap between them is the real starting point.
+- **Evidence.** `docs/mvp_spec.md` §8.
+
+### The design was sized for users who do not exist
+
+- **Observation.** Most of the September machinery (signed link tokens,
+  a web service for reactions, a database, learner isolation, a digest)
+  protects other learners' data. There is one learner, and she is the
+  operator. Removing the imagined users removed the vector index, the
+  database, the web service and two of three jobs, without touching what
+  a lesson is.
+- **Lesson.** Separate the guarantee from the mechanism, then ask who the
+  mechanism is for. Keep the guarantee (here, the fidelity contract) and
+  build only the mechanism today's users need. The fuller design is not
+  wasted; it is the map for later.
+- **Lesson.** At small scale, files beat services. A few thousand
+  transcript segments are a dictionary lookup and one matrix
+  multiplication, not a vector database.
+- **Evidence.** `docs/mvp_spec.md` §4.
+
+### Storing someone else's content: private copy, not redistribution
+
+- **Observation.** Committing transcripts to git looked convenient
+  (history, diffs, backup). The repository is public, and the transcripts
+  are the teacher's discourses in full. The answer was a private bucket
+  with versioning, a git-ignored local copy, and only playlist IDs in
+  the repo.
+- **Lesson.** Decide where third-party content lives before generating
+  it, because git history is permanent. And do not re-derive it on every
+  run: a model will not produce the same transcript twice, and citations
+  need a source that holds still.
+
+### A paid dependency in the loop can stop silently
+
+- **Observation.** The review bot had been paused since 2026-10-31 at
+  zero credits with no card on file. Nothing failed loudly; there were
+  simply no reviews.
+- **Lesson.** Any external service in an automated loop needs a visible
+  "is it alive" check, and the loop needs a fallback reviewer so it does
+  not depend on one subscription.
+
+### What a software factory is, for a project this size
+
+- **Observation.** The owner asked what a "software factory" means in
+  practice. Working answer: the human owns the spec and the acceptance
+  checks; agents build, review and fix in a loop until the checks pass;
+  the human merges and judges the output for taste. Five parts: spec,
+  acceptance scenarios the builders cannot weaken, a queue of small
+  tasks, builder agents (one task, one PR), and gates on every PR.
+- **Lesson.** Multiple agents help only after the work is split along
+  clean boundaries. Agree the spec and the shared data shapes
+  single-threaded first; then build modules in parallel. Swarm earlier
+  and four agents hold four ideas of what a segment is.
+- **Lesson.** In September we built the spec and the review gate and
+  skipped the part in the middle that produces software. A factory with
+  no production line is a quality department.
+- **Evidence.** `docs/mvp_spec.md` §9.
+
+---
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
@@ -432,6 +518,11 @@ grand). Themes, each mapping to entries above:
    aware, least-privilege, host-less observability; the design had all of
    them before anyone said the word. (Running thread; to be filled from
    implementation.)
+
+10. **The spec that ate the project, and the inventory that rescued
+    it.** Three months away, 3,600 lines of spec, no code; sizing the
+    mechanism to the users who exist; files over services; what a
+    software factory needs besides a spec and a reviewer.
 
 Open questions for the article: how much of the nuance is specific to a
 solo project with a single owner; what changed once Greptile and the triage
