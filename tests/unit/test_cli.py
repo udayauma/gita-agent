@@ -487,3 +487,31 @@ def test_a_dry_run_that_cannot_prepare_sends_no_notice(
     (pack / "talk_sequence.json").unlink()
     assert deliver(workspace, pack, store, "--dry-run", "--date", "2026-12-29") == 1
     assert SentMail.messages == []
+
+
+@pytest.mark.parametrize(
+    "breakage",
+    ["manifest", "timezone", "date"],
+)
+def test_deliver_reports_every_kind_of_early_failure(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    breakage: str,
+) -> None:
+    workspace, pack, store = deliver_workspace
+    extra = ["--date", "2026-12-29"]
+    if breakage == "manifest":
+        (pack / "manifest.json").write_text("{ this is not json")
+    elif breakage == "timezone":
+        monkeypatch.setenv("GITA_TIMEZONE", "Mars/Olympus_Mons")
+        extra = []
+    else:
+        extra = ["--date", "the day after tomorrow"]
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, *extra) == 1
+    assert "could not prepare the run" in capsys.readouterr().out
+    (notice,) = SentMail.messages
+    assert notice["subject"].startswith("Gita lesson not sent on ")
+    assert "could not prepare the run" in notice["text"]
+    assert not (store / "state.json").exists()

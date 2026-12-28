@@ -390,7 +390,6 @@ def _deliver(
 ) -> int:
     """Send today's lesson once. With --dry-run, compose it and send or save nothing."""
     env = os.environ
-    manifest = read_manifest(args.pack_dir / "manifest.json")
     project = args.project or env.get("GCP_PROJECT_ID", "")
     bucket = args.bucket or env.get("GITA_BUCKET", "")
     needed = {"--project or GCP_PROJECT_ID": project}
@@ -416,8 +415,12 @@ def _deliver(
             password=env["GITA_SMTP_PASSWORD"],
         )
     )
-    today = _today(env.get("GITA_TIMEZONE", "America/New_York"), args.date)
+    # Until the configured date is known, a failure notice is dated by the machine's
+    # clock. Everything from here on that can fail is inside the reporting below.
+    today = date.today()
     try:
+        today = _today(env.get("GITA_TIMEZONE", "America/New_York"), args.date)
+        manifest = read_manifest(args.pack_dir / "manifest.json")
         objects: ObjectStore
         if args.store_dir:
             objects = LocalObjectStore(args.store_dir)
