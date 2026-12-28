@@ -46,6 +46,13 @@ class CanonSnapshot(Record):
                 return verse
         raise KeyError(str(ref))
 
+    def find(self, ref: VerseRef) -> Verse | None:
+        """The verse, or ``None`` if the canon has no such verse."""
+        for verse in self.verses:
+            if verse.ref == ref:
+                return verse
+        return None
+
     def to_json(self) -> str:
         """Stable text form: the same source always produces the same bytes."""
         return (

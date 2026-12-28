@@ -288,3 +288,20 @@ def test_lesson_talk_refuses_a_number_outside_the_sequence(
     assert run_cli(workspace, pack, "lesson", "talk", "5") == 2
     assert "lesson numbers run from 1 to 1" in capsys.readouterr().out
     assert FakeGenerator.calls == before
+
+
+def test_lesson_talk_refuses_a_lesson_whose_clips_are_not_all_stored(
+    talk_workspace: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack = talk_workspace
+    run_cli(workspace, pack, "sequence", "draft")
+    # The talk's conclusion goes missing, as it would after a partial ingestion.
+    write_segments([invented_segment(1, "2.47")], workspace / "segments" / f"{FIRST_VIDEO}.jsonl")
+    main(["--data-dir", str(workspace), "embed", "--project", "p"])
+    capsys.readouterr()
+    before = FakeGenerator.calls
+    assert run_cli(workspace, pack, "lesson", "talk", "1") == 2
+    out = capsys.readouterr().out
+    assert "lesson 1: 1 of its clips are not transcribed yet" in out
+    assert "FROM CHAGANTI GARU" not in out
+    assert FakeGenerator.calls == before

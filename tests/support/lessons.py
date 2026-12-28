@@ -160,7 +160,10 @@ def compose_talk(
         lesson_no=7,
         lesson_date=date(2026, 12, 29),
         segments=stretch(()) if segments is None else segments,
-        verse_for=lambda ref: verse(str(ref)),
+        # The invented canon has every verse except chapter 2 verses above 72.
+        verse_for=lambda ref: (
+            None if (ref.chapter, ref.verse > 72) == (2, True) else verse(str(ref))
+        ),
         related=lambda ids: VerseRef.parse(related) if related else None,
         prompts=TALK_PROMPTS,
         generator=generator,

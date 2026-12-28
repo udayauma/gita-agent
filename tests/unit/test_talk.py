@@ -103,6 +103,30 @@ class TestComposeTalkLesson:
         assert [str(v.ref) for v in record.verses] == ["12.7", "12.9", "12.13"]
         assert [str(r) for r in record.also_cited] == ["12.8", "12.10"]
 
+    def test_a_reference_the_canon_lacks_does_not_stop_the_lesson(self) -> None:
+        # A transcription slip: there is no verse 2.99.
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), generated())
+        record = composed(generator, stretch(("2.99", "2.47"), ("2.99",)))
+        assert [str(v.ref) for v in record.verses] == ["2.47"]
+        assert record.also_cited == ()
+        assert record.verse_source == "cited"
+
+    def test_only_unknown_references_falls_back_to_no_verse(self) -> None:
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only())
+        record = composed(generator, stretch(("2.99",)))
+        assert (record.verses, record.verse_source) == ((), "none")
+
+    def test_an_unknown_reference_is_not_listed_as_also_cited(self) -> None:
+        segments = stretch(("12.7", "12.8", "12.9"), ("12.10", "2.99"))
+        record = composed(ScriptedGenerator(paraphrase(GOOD_STRETCH), generated()), segments)
+        assert "2.99" not in [str(r) for r in record.also_cited]
+        assert [str(r) for r in record.also_cited] == ["12.10"]
+
+    def test_a_suggested_verse_the_canon_lacks_is_not_used(self) -> None:
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only())
+        record = composed(generator, related="2.99")
+        assert (record.verses, record.verse_source) == ((), "none")
+
     def test_a_stretch_with_no_teaching_is_skipped(self) -> None:
         generator = ScriptedGenerator(paraphrase(usable=False))
         assert compose_talk(generator, stretch(("12.7",))) is None

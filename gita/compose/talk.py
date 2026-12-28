@@ -67,15 +67,22 @@ def condense_stretch(
     return None
 
 
-def choose_cited(segments: Sequence[Segment]) -> tuple[list[VerseRef], list[VerseRef]]:
+def choose_cited(
+    segments: Sequence[Segment], in_canon: Callable[[VerseRef], bool] = lambda ref: True
+) -> tuple[list[VerseRef], list[VerseRef]]:
     """The verses he names in the stretch: those to show in full, and the rest.
 
-    Shown are the ones he returns to most, in the order he first names them.
+    Shown are the ones he returns to most, in the order he first names them. A
+    reference the canon does not contain (a transcription slip such as 2.99) is
+    dropped before ranking, so it can neither be shown nor listed.
     """
     order: list[VerseRef] = []
     counts: Counter[VerseRef] = Counter()
     for segment in segments:
         for ref in segment.verse_refs:
+            if not in_canon(ref):
+                logger.warning("ignoring a verse reference that is not in the canon")
+                continue
             if ref not in counts:
                 order.append(ref)
             counts[ref] += 1
@@ -89,7 +96,7 @@ def compose_talk_lesson(
     lesson_no: int,
     lesson_date: date,
     segments: Sequence[Segment],
-    verse_for: Callable[[VerseRef], Verse],
+    verse_for: Callable[[VerseRef], Verse | None],
     related: Callable[[Sequence[str]], VerseRef | None],
     prompts: TalkPrompts,
     generator: Generator,
@@ -99,8 +106,10 @@ def compose_talk_lesson(
 ) -> LessonRecord | None:
     """A lesson for one stretch of the talk, or ``None`` if the stretch holds no teaching.
 
-    ``segments`` are stored clips, in order. ``related`` suggests a verse for a stretch
-    in which he names none. ``None`` means skip this lesson; nothing is padded.
+    ``segments`` are stored clips, in order. ``verse_for`` returns the canon verse, or
+    ``None`` for a reference the canon does not contain. ``related`` suggests a verse
+    for a stretch in which he names none. A result of ``None`` means skip this lesson;
+    nothing is padded.
     """
     usable = [segment for segment in segments if segment.usable_in_lessons]
     if not usable:
@@ -118,12 +127,15 @@ def compose_talk_lesson(
         end_s=usable[-1].end_s,
     )
 
-    shown, rest = choose_cited(usable)
+    shown, rest = choose_cited(usable, in_canon=lambda ref: verse_for(ref) is not None)
     source: VerseSource = "cited"
     if not shown:
         suggestion = related(teacher.segment_ids)
-        shown, source = ([suggestion], "related") if suggestion is not None else ([], "none")
-    verses = [verse_for(ref) for ref in shown]
+        if suggestion is not None and verse_for(suggestion) is not None:
+            shown, source = [suggestion], "related"
+        else:
+            shown, source = [], "none"
+    verses = [verse for verse in (verse_for(ref) for ref in shown) if verse is not None]
 
     if verses:
         base = render_prompt(

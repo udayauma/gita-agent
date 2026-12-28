@@ -294,13 +294,24 @@ def _lesson_talk(args: argparse.Namespace) -> int:
         )
         return found[0] if found else None
 
+    # Every clip of every requested lesson must be stored before anything is composed:
+    # a lesson missing its conclusion must not be printed as if it were whole.
+    for number in args.numbers:
+        missing = [i for i in sequence.lesson(number).segment_ids if i not in segments]
+        if missing:
+            print(
+                f"lesson {number}: {len(missing)} of its clips are not transcribed yet "
+                f"(first missing: {missing[0]}); ingest that talk and try again"
+            )
+            return 2
+
     for number in args.numbers:
         entry = sequence.lesson(number)
         record = compose_talk_lesson(
             lesson_no=number,
             lesson_date=date.today(),
-            segments=[segments[i] for i in entry.segment_ids if i in segments],
-            verse_for=snapshot.get,
+            segments=[segments[i] for i in entry.segment_ids],
+            verse_for=snapshot.find,
             related=related,
             prompts=prompts,
             generator=generator,
