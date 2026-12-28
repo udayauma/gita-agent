@@ -17,7 +17,8 @@ into its own storage.
 ## Status
 
 **Private MVP, re-scoped 2026-12-27.** One learner, one daily job, no database or
-vector index. See [`docs/mvp_spec.md`](docs/mvp_spec.md). No implementation yet.
+vector index. See [`docs/mvp_spec.md`](docs/mvp_spec.md). Milestone 0: package skeleton, shared record
+shapes and CI are in place; no lesson logic yet.
 
 | Document | Purpose |
 |---|---|
@@ -33,6 +34,16 @@ vector index. See [`docs/mvp_spec.md`](docs/mvp_spec.md). No implementation yet.
 
 Python 3.13 · Gemini on Vertex AI · one Cloud Run Job + Cloud Scheduler · Cloud Storage · email.
 No agent framework in v1; Google ADK arrives in v2 for reply-to-lesson conversation.
+
+## Development
+
+```
+python3.13 -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+ruff check . && ruff format --check . && mypy && pytest
+```
+
+Transcripts are never committed: `data/` is git-ignored and `tests/fidelity/` enforces it.
 
 ## License
 
