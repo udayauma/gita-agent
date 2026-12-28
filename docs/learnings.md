@@ -707,6 +707,30 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-28 · The product changed shape when the data arrived
+
+- **Observation.** Three months of specification described a lesson
+  built around a verse, with the teacher's passage attached when one
+  matched. With the corpus counted (46 of 701 verses named) and seven
+  sample lessons of each kind composed, the owner chose the opposite
+  arrangement from her car: follow his talks, and attach the verses he
+  refers to. The decision took one message.
+- **Lesson.** Cheap prototypes beat argued options. A table of three
+  choices got a decision only once there were real lessons behind each
+  row. The prototype was a scratch script reusing merged pieces; it
+  cost an hour and no spec change.
+- **Lesson.** The inversion was small in code because the parts were
+  already separate: canon, passages, matching, condensation,
+  validation, rendering. A design that kept "the verse" and "his
+  passage" as independent sources could be re-centred on either. Had
+  the lesson been one prompt that wrote everything, this would have
+  been a rewrite.
+- **Lesson.** Asking the model to group clips into complete thoughts
+  worked on the first try: thirty two-minute clips became ten lessons
+  with sensible boundaries. The mechanical two-minute cut that fixed
+  transcription is the wrong unit for reading; the fix was a second,
+  cheap pass that regroups, not a return to long windows.
+- **Evidence.** `docs/mvp_spec.md` §6.7.
 ## 2026-12-28 · A request that thinks for twenty minutes
 
 - **Observation.** Grouping one talk's clips into lessons worked in a
