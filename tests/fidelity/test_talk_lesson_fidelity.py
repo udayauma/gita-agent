@@ -111,17 +111,17 @@ class TestSystemChosenVerseIsNeverPassedOffAsCited:
     def test_rendered_label_says_so_in_both_forms(self) -> None:
         record = self.related()
         text, page = as_text(record), as_html(record)
-        assert RELATED_LABEL.upper() in text
+        assert RELATED_LABEL in text
         assert "chosen by the system" in page
-        assert "HE REFERS TO" not in text
+        assert "he refers to" not in text
         assert "he refers to" not in page.lower()
 
     def test_a_cited_verse_is_never_labelled_as_system_chosen(self) -> None:
         record = lesson(
             ScriptedGenerator(paraphrase(GOOD_STRETCH), generated()), stretch(("2.47",))
         )
-        assert RELATED_LABEL.upper() not in as_text(record)
-        assert "THE VERSE HE REFERS TO" in as_text(record)
+        assert RELATED_LABEL not in as_text(record)
+        assert "The verse he refers to" in as_text(record)
 
     def test_a_record_cannot_claim_also_cited_verses_for_a_system_choice(self) -> None:
         record = self.related()
@@ -140,10 +140,10 @@ class TestGeneratedPartsAreLabelledAndValidated:
         record = lesson(
             ScriptedGenerator(paraphrase(GOOD_STRETCH), generated()), stretch(("2.47",))
         )
-        marked = [line for line in as_text(record).splitlines() if GENERATED_MARKER.upper() in line]
+        marked = [line for line in as_text(record).splitlines() if GENERATED_MARKER in line]
         assert marked == [
-            f"WHAT IT MEANS {GENERATED_MARKER.upper()}",
-            f"A QUESTION {GENERATED_MARKER.upper()}",
+            f"What it means {GENERATED_MARKER}",
+            f"A question {GENERATED_MARKER}",
         ]
 
     @pytest.mark.parametrize("word", HARD_BANNED)

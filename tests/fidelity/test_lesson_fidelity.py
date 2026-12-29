@@ -126,13 +126,13 @@ class TestGeneratedPartsAreLabelledAndValidated:
     def test_exactly_the_two_generated_sections_carry_the_marker(self) -> None:
         record = compose(ScriptedGenerator(paraphrase(), generated()))
         text = as_text(record)
-        marked = [line for line in text.splitlines() if GENERATED_MARKER.upper() in line]
+        marked = [line for line in text.splitlines() if GENERATED_MARKER in line]
         assert marked == [
-            f"WHAT IT MEANS {GENERATED_MARKER.upper()}",
-            f"A QUESTION {GENERATED_MARKER.upper()}",
+            f"What it means {GENERATED_MARKER}",
+            f"A question {GENERATED_MARKER}",
         ]
-        assert "THE VERSE\n" in text
-        assert "FROM CHAGANTI GARU\n" in text
+        assert "The verse\n" in text
+        assert "From Chaganti garu\n" in text
 
     @pytest.mark.parametrize("word", HARD_BANNED)
     def test_a_banned_word_never_reaches_a_lesson(self, word: str) -> None:

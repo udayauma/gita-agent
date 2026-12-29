@@ -275,15 +275,15 @@ class TestRender:
     def test_sections_in_order(self) -> None:
         text = as_text(self.with_teacher())
         labels = [
-            "WHERE WE ARE",
-            "SHRAVANAM (LISTENING)",
+            "Where we are",
+            "Shravanam (Listening)",
             "Listen: https://www.youtube.com/watch?v=vid123&t=830s",
-            "THE VERSE",
-            "WHAT IT MEANS (WRITTEN FOR THIS LESSON)",
-            "FROM CHAGANTI GARU",
-            "MANANAM (REFLECTION)",
-            "A QUESTION (WRITTEN FOR THIS LESSON)",
-            "NIDIDHYASANAM (CONTEMPLATION)",
+            "The verse\n",
+            "What it means (written for this lesson)",
+            "From Chaganti garu",
+            "Mananam (Reflection)",
+            "A question (written for this lesson)",
+            "Nididhyasanam (Contemplation)",
             CONTEMPLATION_LINE,
             "Verse and translation:",
         ]

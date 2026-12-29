@@ -194,23 +194,21 @@ def render_text(
             pieces.append(f"{LISTEN}{section.link}")
         for part in section.parts:
             body = "\n\n".join(part.lines)
-            pieces.append(f"{part.label.upper()}\n\n{body}" if part.label else body)
+            pieces.append(f"{part.label}\n\n{body}" if part.label else body)
         if section.heading:
-            heading = section.heading.upper()
-            blocks.append("\n\n".join([f"{heading}\n{'=' * len(heading)}", *pieces]))
+            underline = "=" * len(section.heading)
+            blocks.append("\n\n".join([f"{section.heading}\n{underline}", *pieces]))
         else:
             blocks.append("\n".join(["-" * 40, "\n\n".join(pieces)]))
     return "\n\n\n".join(blocks) + "\n"
 
 
+# Titles are bold and in ordinary case; the owner found capitals distracting (2026-12-29).
 HEADING_STYLE = (
-    "font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:#444;"
-    "border-bottom:1px solid #ddd;padding-bottom:.3em;margin:2.4em 0 .8em"
+    "font-size:19px;font-weight:bold;color:#222;"
+    "border-bottom:1px solid #ddd;padding-bottom:.3em;margin:2.2em 0 .8em"
 )
-LABEL_STYLE = (
-    "font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#777;"
-    "font-weight:normal;margin:1.6em 0 .5em"
-)
+LABEL_STYLE = "font-size:15px;font-weight:bold;color:#555;margin:1.5em 0 .4em"
 
 
 def render_html(

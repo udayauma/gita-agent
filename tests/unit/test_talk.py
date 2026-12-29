@@ -190,15 +190,15 @@ class TestRenderTalkLesson:
     def test_his_passage_comes_first_then_the_verse(self) -> None:
         text = as_text(self.cited(), total_lessons=190)
         labels = [
-            "WHERE WE ARE",
-            "SHRAVANAM (LISTENING)",
+            "Where we are",
+            "Shravanam (Listening)",
             "Listen: https://www.youtube.com/watch?v=",
-            "FROM CHAGANTI GARU",
-            "THE VERSE HE REFERS TO",
-            "WHAT IT MEANS (WRITTEN FOR THIS LESSON)",
-            "MANANAM (REFLECTION)",
-            "A QUESTION (WRITTEN FOR THIS LESSON)",
-            "NIDIDHYASANAM (CONTEMPLATION)",
+            "From Chaganti garu",
+            "The verse he refers to",
+            "What it means (written for this lesson)",
+            "Mananam (Reflection)",
+            "A question (written for this lesson)",
+            "Nididhyasanam (Contemplation)",
             CONTEMPLATION_LINE,
         ]
         positions = [text.index(label) for label in labels]
@@ -213,7 +213,7 @@ class TestRenderTalkLesson:
             ScriptedGenerator(paraphrase(GOOD_STRETCH), generated()), stretch(("2.11", "18.66"))
         )
         text = as_text(record)
-        assert "THE VERSES HE REFERS TO" in text
+        assert "The verses he refers to" in text
         assert "Bhagavad Gita 2.11" in text and "Bhagavad Gita 18.66" in text
         assert "Verse and translation: Bhagavad Gita 2.11, 18.66, translated by" in text
 
@@ -225,9 +225,9 @@ class TestRenderTalkLesson:
     def test_a_lesson_with_no_verse_has_no_verse_or_meaning_section(self) -> None:
         record = composed(ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only()))
         text = as_text(record)
-        assert "VERSE" not in text.replace("Verse and translation", "")
-        assert "WHAT IT MEANS" not in text
-        for heading in ("SHRAVANAM (LISTENING)", "MANANAM (REFLECTION)", NIDIDHYASANAM.upper()):
+        assert "verse" not in text.replace("Verse and translation", "").lower()
+        assert "What it means" not in text
+        for heading in ("Shravanam (Listening)", "Mananam (Reflection)", NIDIDHYASANAM):
             assert heading in text
         assert "Verse and translation" not in text
         assert "Passage: Sri Test Teacher" in text
