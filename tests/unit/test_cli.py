@@ -136,12 +136,22 @@ def test_match_prefers_the_passage_that_cites_the_verse(
 
 class FakeGenerator:
     calls = 0
+    judge_verdict = "supported"
 
     def __init__(self, client: Any, model_id: str) -> None:
         self.model_id = model_id
 
     def generate(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         type(self).calls += 1
+        if "verdicts" in schema["properties"]:
+            count = prompt.split("CONDENSATION:")[-1].count("\n[")
+            verdict = type(self).judge_verdict
+            return {
+                "verdicts": [
+                    {"number": n, "verdict": verdict, "note": "invented note"}
+                    for n in range(1, count + 1)
+                ]
+            }
         if "lessons" in schema["properties"]:
             return {"lessons": [{"first": 1, "last": 2, "skip": False, "note": "invented note"}]}
         if "paraphrase" in schema["properties"]:
@@ -515,3 +525,223 @@ def test_deliver_reports_every_kind_of_early_failure(
     assert notice["subject"].startswith("Gita lesson not sent on ")
     assert "could not prepare the run" in notice["text"]
     assert not (store / "state.json").exists()
+
+
+from gita.evals.models import Catalogue, ModelEntry  # noqa: E402
+
+IN_USE = ("gemini-3.8-flash", "gemini-embedding-2", "gemini-4-neon")
+
+
+def fake_catalogue(*extra: tuple[str, str]) -> Any:
+    def fetch(project: str, day: Any) -> Catalogue:
+        entries = [(name, "GA") for name in IN_USE] + list(extra)
+        return Catalogue(
+            seen_on=day,
+            models=tuple(ModelEntry(name=n, launch_stage=s) for n, s in sorted(entries)),
+        )
+
+    return fetch
+
+
+def watch(workspace: Path, pack: Path, store: Path, fetch: Any, *extra: str) -> int:
+    args = cli.build_parser().parse_args(
+        [
+            "--data-dir",
+            str(workspace),
+            "models",
+            "watch",
+            "--pack-dir",
+            str(pack),
+            "--project",
+            "p",
+            "--store-dir",
+            str(store),
+            *extra,
+        ]
+    )
+    return cli._models_watch(args, fetch=fetch)
+
+
+def test_models_watch_saves_a_first_copy_then_reports_changes(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    capsys.readouterr()
+    assert watch(workspace, pack, store, fake_catalogue()) == 0
+    assert "first look; saved 3 models (3 generally available)" in capsys.readouterr().out
+    assert (store / "evals" / "models.json").exists()
+
+    assert watch(workspace, pack, store, fake_catalogue()) == 0
+    assert "no change since the last look" in capsys.readouterr().out
+
+    fetch = fake_catalogue(("gemini-5-new", "GA"), ("gemini-5-preview", "PUBLIC_PREVIEW"))
+    assert watch(workspace, pack, store, fetch, "--notify") == 0
+    out = capsys.readouterr().out
+    assert "New generally available models to evaluate:\n  - gemini-5-new" in out
+    assert "gemini-5-preview (PUBLIC_PREVIEW)" in out
+    (notice,) = SentMail.messages
+    assert "model catalogue changed" in notice["subject"]
+    assert "gemini-5-new" in notice["text"]
+
+    assert watch(workspace, pack, store, fetch) == 0
+    assert "no change since the last look" in capsys.readouterr().out
+
+
+def test_models_watch_warns_when_a_model_we_use_disappears(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    watch(workspace, pack, store, fake_catalogue())
+    capsys.readouterr()
+
+    def without_the_judge(project: str, day: Any) -> Catalogue:
+        full: Catalogue = fake_catalogue()(project, day)
+        return full.model_copy(
+            update={"models": tuple(m for m in full.models if m.name != "gemini-4-neon")}
+        )
+
+    assert watch(workspace, pack, store, without_the_judge) == 0
+    out = capsys.readouterr().out
+    assert "judging uses gemini-4-neon, which is no longer in the catalogue" in out
+
+
+def test_models_watch_says_what_is_not_configured(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, _ = deliver_workspace
+    capsys.readouterr()
+    args = [
+        "--data-dir",
+        str(workspace),
+        "models",
+        "watch",
+        "--pack-dir",
+        str(pack),
+        "--project",
+        "p",
+    ]
+    assert main(args) == 2
+    assert "GITA_BUCKET" in capsys.readouterr().out
+
+
+def run_eval(workspace: Path, pack: Path, store: Path, *extra: str) -> int:
+    return run_cli(
+        workspace, pack, "eval", "faithfulness", "--store-dir", str(store), "--lessons", "1", *extra
+    )
+
+
+def test_eval_faithfulness_scores_saves_and_sets_a_baseline(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    FakeGenerator.judge_verdict = "supported"
+    capsys.readouterr()
+    assert run_eval(workspace, pack, store, "--set-baseline") == 0
+    out = capsys.readouterr().out
+    assert "lesson 1: 100%" in out
+    assert "Unsupported sentences: 0" in out
+    assert "this run is now the baseline" in out
+    assert list((store / "evals" / "reports" / "faithfulness").glob("*.json"))
+    assert (store / "evals" / "baseline" / "faithfulness.json").exists()
+    assert SentMail.messages == []
+
+
+def test_eval_faithfulness_emails_when_quality_drops(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    FakeGenerator.judge_verdict = "supported"
+    run_eval(workspace, pack, store, "--set-baseline")
+    FakeGenerator.judge_verdict = "unsupported"
+    capsys.readouterr()
+    try:
+        assert run_eval(workspace, pack, store, "--notify") == 0
+    finally:
+        FakeGenerator.judge_verdict = "supported"
+    out = capsys.readouterr().out
+    assert "DRIFT" in out
+    assert "the operator has been emailed" in out
+    (notice,) = SentMail.messages
+    assert "lesson quality needs a look" in notice["subject"]
+    assert "Unsupported sentences:" in notice["text"]
+
+
+def test_eval_refuses_a_writer_that_is_also_the_judge(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    capsys.readouterr()
+    before = FakeGenerator.calls
+    assert run_eval(workspace, pack, store, "--writer", "gemini-4-neon") == 2
+    assert "must be different models" in capsys.readouterr().out
+    assert FakeGenerator.calls == before
+
+
+def test_models_watch_emails_a_warning_found_on_the_first_look(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+
+    def judge_in_preview(project: str, day: Any) -> Catalogue:
+        return Catalogue(
+            seen_on=day,
+            models=(
+                ModelEntry(name="gemini-3.8-flash", launch_stage="GA"),
+                ModelEntry(name="gemini-4-neon", launch_stage="PUBLIC_PREVIEW"),
+                ModelEntry(name="gemini-embedding-2", launch_stage="GA"),
+            ),
+        )
+
+    capsys.readouterr()
+    assert watch(workspace, pack, store, judge_in_preview, "--notify") == 0
+    out = capsys.readouterr().out
+    assert "first look" in out
+    assert "judging uses gemini-4-neon, whose stage is PUBLIC_PREVIEW" in out
+    (notice,) = SentMail.messages
+    assert "a model we depend on needs a look" in notice["subject"]
+    assert "gemini-4-neon" in notice["text"]
+
+
+def test_eval_set_baseline_needs_a_store_before_any_model_call(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, _ = deliver_workspace
+    capsys.readouterr()
+    before = FakeGenerator.calls
+    assert run_cli(workspace, pack, "eval", "faithfulness", "--lessons", "1", "--set-baseline") == 2
+    assert "--set-baseline needs somewhere to save it" in capsys.readouterr().out
+    assert FakeGenerator.calls == before
+
+
+def test_eval_does_not_compare_with_a_baseline_from_a_different_judge(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    FakeGenerator.judge_verdict = "supported"
+    run_eval(workspace, pack, store, "--set-baseline")
+    manifest = json.loads((pack / "manifest.json").read_text())
+    manifest["evaluation"]["judge_model_id"] = "another-judge"
+    (pack / "manifest.json").write_text(json.dumps(manifest))
+    FakeGenerator.judge_verdict = "partly"
+    capsys.readouterr()
+    try:
+        assert run_eval(workspace, pack, store, "--notify") == 0
+    finally:
+        FakeGenerator.judge_verdict = "supported"
+    out = capsys.readouterr().out
+    assert "not compared with the baseline (the baseline's judge was gemini-4-neon" in out
+    assert "DRIFT" not in out
+    assert SentMail.messages == []
+
+
+def test_eval_stops_before_any_model_call_when_the_baseline_cannot_be_read(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    (store / "evals" / "baseline").mkdir(parents=True)
+    (store / "evals" / "baseline" / "faithfulness.json").write_text('{"suite": "faithfulness"}')
+    capsys.readouterr()
+    before = FakeGenerator.calls
+    assert run_eval(workspace, pack, store) == 1
+    assert "the stored baseline cannot be read" in capsys.readouterr().out
+    assert FakeGenerator.calls == before

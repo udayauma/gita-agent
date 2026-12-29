@@ -805,6 +805,55 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-29 · Evals before the first email
+
+### "Which model is latest?" has no answer in the API
+
+- **Observation.** The owner asked whether the pipeline uses the latest
+  model and how one would know. The catalogue lists 39 models by name
+  and launch stage and nothing else: no release date, no ordering, no
+  price. One model was listed and could not be called at all. A newer
+  family refused the reasoning setting every older model required.
+- **Lesson.** "Latest" is not a property you can read; "new since we
+  last looked" is. Keep a copy of the list, compare, and report the
+  difference. Whether the new model is better is a question for an
+  eval, and whether it is usable is a question for a real call.
+- **Lesson.** Pin the model by name, record it on everything it
+  produces, and treat a change of model as a change like any other:
+  measured before it merges.
+
+### The first judge run found what a week of reading had not
+
+- **Observation.** A second model was asked to check each sentence of
+  the teacher's condensed passage against the source clips, for twelve
+  real lessons. 194 sentences, none unsupported, eleven "partly": a
+  general description of virtuous people turned into a biography of one
+  named scholar; "a sign of hatred" sharpened into "the only way hatred
+  arises"; a cupboard "useful only for phenyl" that acquired
+  cockroaches. All eleven read as fluent, plausible and faithful.
+- **Lesson.** Condensing is where meaning shifts. The shifts are small,
+  confident and invisible to a reader who has not got the source open.
+  A sentence-by-sentence judge with the source beside it is the only
+  practical way to see them at volume.
+- **Lesson.** The judge is a scorer, not an oracle. Two runs on the
+  same lesson disagreed about borderline sentences, and a faster model
+  in the same family passed everything. So a partly supported sentence
+  counts half, only "unsupported" raises an alarm alone, the judge was
+  tested with a planted false sentence before it was trusted, and its
+  scores still need calibrating against the owner's own judgement.
+
+### When evals run
+
+- **Lesson.** A pinned model does not change overnight, so running the
+  whole set daily measures noise. The triggers that matter: every
+  lesson sent (a cheap check of that lesson), every change to a prompt
+  or model (the full set, before merging), every newly discovered model
+  (the full set, side by side, reported and never auto-switched), and a
+  monthly run to catch slow drift.
+- **Evidence.** `gita/evals/`, `docs/mvp_spec.md` §6.8.
+
+---
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
@@ -846,6 +895,10 @@ grand). Themes, each mapping to entries above:
     findings from the bot, and the defect that mattered found by the
     owner listening to one clip; checks that trust the model's own
     output; removing a question the model cannot answer.
+
+12. **Evals are how you answer "should we switch models?"** A catalogue
+    with no dates; a judge that found eleven quiet distortions; scorers
+    that need calibrating; triggers instead of a daily cron.
 
 Open questions for the article: how much of the nuance is specific to a
 solo project with a single owner; what changed once Greptile and the triage

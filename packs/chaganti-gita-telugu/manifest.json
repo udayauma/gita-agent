@@ -32,6 +32,25 @@
     "prompt_version": "v2",
     "grouping_prompt_version": "v1"
   },
+  "evaluation": {
+    "judge_model_id": "gemini-4-neon",
+    "judge_prompt_version": "v1",
+    "faithfulness_lessons": [
+      2,
+      4,
+      6,
+      15,
+      30,
+      45,
+      60,
+      80,
+      100,
+      120,
+      140,
+      165
+    ],
+    "drift_tolerance": 0.05
+  },
   "videos": [
     {
       "source_id": "gita",

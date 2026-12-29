@@ -360,6 +360,21 @@ class TestVertexGenerator:
         # Reasoning is capped: unbounded, a real request ran for twenty minutes.
         assert request["config"].thinking_config.thinking_budget == 2048
 
+    def test_a_model_that_wants_a_thinking_level_gets_one(self, sleeps: list[float]) -> None:
+        # Newer models refuse a token budget and ask for a level instead.
+        refusal = RuntimeError("Thinking budget is not supported. Use thinking level instead.")
+        client = FakeClient(refusal, FakeResponse('{"a": 1}'), FakeResponse('{"b": 2}'))
+        generator = VertexGenerator(client, "newer-model")
+        assert generator.generate("p", {}) == {"a": 1}
+        first, second = client.models.requests
+        assert first["config"].thinking_config.thinking_budget == 2048
+        assert second["config"].thinking_config.thinking_budget is None
+        assert second["config"].thinking_config.thinking_level is not None
+        assert sleeps == []
+        # It remembers, so later requests do not pay for the refusal again.
+        assert generator.generate("p", {}) == {"b": 2}
+        assert client.models.requests[2]["config"].thinking_config.thinking_level is not None
+
     def test_recovers_from_errors_empty_text_and_non_objects(self, sleeps: list[float]) -> None:
         client = FakeClient(RuntimeError("busy"), FakeResponse("[1, 2]"), FakeResponse('{"a": 1}'))
         assert VertexGenerator(client, "m").generate("p", {}) == {"a": 1}

@@ -23,8 +23,9 @@ two-minute windows (`gita ingest video <id>`), and matching a verse to what the
 teacher says about it (`gita embed`, `gita match 12.13`), grouping his talks into
 lessons (`gita sequence draft`), and composing a validated lesson that follows a talk
 (`gita lesson talk 12`) or a verse (`gita lesson preview 12.13`), and the daily job
-(`gita deliver`, with `--dry-run` to send nothing). Not yet deployed; see
-[`deploy/README.md`](deploy/README.md).
+(`gita deliver`, with `--dry-run` to send nothing). Quality is measured with
+`gita eval faithfulness`, and `gita models watch` reports when the available models
+change. Not yet deployed; see [`deploy/README.md`](deploy/README.md).
 
 | Document | Purpose |
 |---|---|

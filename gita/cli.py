@@ -18,6 +18,24 @@ from gita.compose.talk import TalkPrompts, compose_talk_lesson
 from gita.deliver.mail import Mailer, SmtpMailer
 from gita.deliver.run import DeliveryError, Rendered, deliver_once, notify_failure
 from gita.deliver.store import LessonStore, LocalObjectStore, ObjectStore, gcs_store, sync_down
+from gita.evals.faithfulness import JudgeError, LessonFaithfulness, judge_condensation
+from gita.evals.models import (
+    Catalogue,
+    CatalogueError,
+    compare,
+    describe,
+    fetch_catalogue,
+    in_use_problems,
+)
+from gita.evals.report import (
+    compare_with_baseline,
+    describe_report,
+    faithfulness_report,
+    not_comparable,
+    read_baseline,
+    save_report,
+    set_baseline,
+)
 from gita.ingest.pipeline import Manifest, ingest_video, read_manifest, read_segments, segments_path
 from gita.ingest.transcribe import VertexTranscriber, vertex_client
 from gita.models import LessonRecord, Segment, SequenceEntry, TalkSequence, VerseRef
@@ -262,8 +280,17 @@ def _sequence_draft(args: argparse.Namespace) -> int:
 class TalkSetup:
     """Everything needed to compose and render talk-led lessons, loaded once."""
 
-    def __init__(self, pack_dir: Path, data_dir: Path, manifest: Manifest, project: str) -> None:
+    def __init__(
+        self,
+        pack_dir: Path,
+        data_dir: Path,
+        manifest: Manifest,
+        project: str,
+        writer_model: str | None = None,
+    ) -> None:
         self.manifest = manifest
+        # The model that writes lessons; an eval may try a different one.
+        self.writer_model = writer_model or manifest.composition.model_id
         self.sequence: TalkSequence = read_sequence(sequence_path(pack_dir))
         self._snapshot = read_snapshot(canon_snapshot_path(data_dir))
         self._segments = {s.segment_id: s for s in _all_segments(manifest, data_dir)}
@@ -283,7 +310,7 @@ class TalkSetup:
             version=version,
         )
         self._generator = VertexGenerator(
-            vertex_client(project, timeout_ms=REQUEST_TIMEOUT_MS), manifest.composition.model_id
+            vertex_client(project, timeout_ms=REQUEST_TIMEOUT_MS), self.writer_model
         )
         self._titles = {video.video_id: video.title for video in manifest.videos}
 
@@ -315,9 +342,13 @@ class TalkSetup:
             related=self._related,
             prompts=self._prompts,
             generator=self._generator,
-            model_id=self.manifest.composition.model_id,
+            model_id=self.writer_model,
             canon_commit=self._snapshot.canon_commit,
         )
+
+    def source_clips(self, number: int) -> list[str]:
+        """The English of the clips a lesson is condensed from, for a judge to read."""
+        return [self._segments[i].english for i in self.sequence.lesson(number).segment_ids]
 
     def text(self, record: LessonRecord) -> str:
         return render_text(
@@ -368,6 +399,182 @@ def _lesson_talk(args: argparse.Namespace) -> int:
             print(f"lesson {number}: no teaching in this stretch; it would be skipped\n")
             continue
         print(setup.text(record))
+    return 0
+
+
+def _access_token() -> str:
+    import google.auth
+    import google.auth.transport.requests
+
+    credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    credentials.refresh(google.auth.transport.requests.Request())  # type: ignore[no-untyped-call]
+    return str(credentials.token)
+
+
+def _operator_mailer() -> Mailer | None:
+    """A mailer for notices, if mail is configured; evals still run without one."""
+    env = os.environ
+    settings = [env.get(name, "") for name in MAIL_SETTINGS]
+    if not all(settings):
+        return None
+    return SmtpMailer(sender=settings[1], recipient=settings[0], password=settings[2])
+
+
+MAIL_SETTINGS = ("GITA_LEARNER_EMAIL", "GITA_SENDER_EMAIL", "GITA_SMTP_PASSWORD")
+MODELS_KEY = "evals/models.json"
+
+
+def _open_store(args: argparse.Namespace) -> ObjectStore | None:
+    if args.store_dir:
+        return LocalObjectStore(args.store_dir)
+    bucket = args.bucket or os.environ.get("GITA_BUCKET", "")
+    return gcs_store(bucket) if bucket else None
+
+
+def _models_watch(
+    args: argparse.Namespace,
+    fetch: Callable[[str, date], Catalogue] | None = None,
+) -> int:
+    """Compare today's model catalogue with the saved copy and report what changed."""
+    manifest = read_manifest(args.pack_dir / "manifest.json")
+    project = args.project or os.environ.get("GCP_PROJECT_ID", "")
+    objects = _open_store(args)
+    if not project or objects is None:
+        print("models: set --project or GCP_PROJECT_ID, and --bucket, GITA_BUCKET or --store-dir")
+        return 2
+    today = date.today()
+    try:
+        now = fetch(project, today) if fetch else fetch_catalogue(_access_token, project, today)
+    except CatalogueError as error:
+        print(f"models: {error}")
+        return 1
+    saved = objects.read(MODELS_KEY)
+    problems = in_use_problems(now, manifest.models_in_use())
+    mailer = _operator_mailer() if args.notify else None
+    if saved is None:
+        objects.write(MODELS_KEY, now.model_dump_json().encode("utf-8"))
+        ga = sum(model.generally_available for model in now.models)
+        print(f"models: first look; saved {len(now.models)} models ({ga} generally available)")
+        if problems:
+            warning = describe(compare(now, now), problems)
+            print(warning)
+            if mailer is not None:
+                mailer.send(
+                    subject=f"Gita agent: a model we depend on needs a look ({today.isoformat()})",
+                    text=warning,
+                )
+                print("models: the operator has been emailed")
+        return 0
+    change = compare(Catalogue.model_validate_json(saved), now)
+    summary = describe(change, problems)
+    if not change.anything and not problems:
+        print(f"models: no change since the last look ({len(now.models)} models)")
+        return 0
+    print(summary)
+    if mailer is not None:
+        mailer.send(
+            subject=f"Gita agent: model catalogue changed ({today.isoformat()})", text=summary
+        )
+        print("models: the operator has been emailed")
+    objects.write(MODELS_KEY, now.model_dump_json().encode("utf-8"))
+    return 0
+
+
+def _eval_faithfulness(args: argparse.Namespace) -> int:
+    """Compose a fixed set of lessons and have the judge check each against its source."""
+    manifest = read_manifest(args.pack_dir / "manifest.json")
+    project = args.project or os.environ.get("GCP_PROJECT_ID", "")
+    if not project:
+        print("eval: set --project or GCP_PROJECT_ID")
+        return 2
+    settings = manifest.evaluation
+    writer = args.writer or manifest.composition.model_id
+    if writer == settings.judge_model_id:
+        print("eval: the writer and the judge must be different models")
+        return 2
+    objects = _open_store(args)
+    if args.set_baseline and objects is None:
+        # Checked before any model is called: a baseline with nowhere to live is lost.
+        print(
+            "eval: --set-baseline needs somewhere to save it: --bucket, GITA_BUCKET or --store-dir"
+        )
+        return 2
+    # The baseline is read before any model is called, so one that cannot be read stops
+    # the run before it costs anything.
+    try:
+        baseline = read_baseline(objects, "faithfulness") if objects is not None else None
+    except ValueError as error:
+        print(f"eval: the stored baseline cannot be read ({type(error).__name__})")
+        return 1
+    setup = TalkSetup(args.pack_dir, args.data_dir, manifest, project, writer_model=writer)
+    numbers = args.lessons or list(settings.faithfulness_lessons)
+    if any(not 1 <= n <= len(setup.sequence.lessons) for n in numbers):
+        print(f"eval: lesson numbers run from 1 to {len(setup.sequence.lessons)}")
+        return 2
+    judge = VertexGenerator(
+        vertex_client(project, timeout_ms=REQUEST_TIMEOUT_MS), settings.judge_model_id
+    )
+    template = (
+        args.pack_dir / "prompts" / f"judge_faithfulness_{settings.judge_prompt_version}.txt"
+    ).read_text(encoding="utf-8")
+    today = date.today()
+    results: list[LessonFaithfulness] = []
+    skipped: list[int] = []
+    for number in numbers:
+        record = setup.compose(number, today)
+        if record is None or record.teacher is None:
+            skipped.append(number)
+            continue
+        try:
+            results.append(
+                judge_condensation(
+                    lesson_no=number,
+                    source_clips=setup.source_clips(number),
+                    condensation=record.teacher.paraphrase,
+                    prompt_template=template,
+                    judge=judge,
+                )
+            )
+        except JudgeError as error:
+            print(f"eval: lesson {number} could not be judged ({error})")
+            return 1
+        print(f"eval: lesson {number}: {results[-1].score:.0%}")
+    if not results:
+        print("eval: none of the lessons could be composed")
+        return 1
+    report = faithfulness_report(
+        results,
+        run_on=today,
+        run_at=datetime.now(ZoneInfo("UTC")),
+        writer_model=writer,
+        judge_model=settings.judge_model_id,
+        prompt_version=manifest.composition.prompt_version,
+        judge_prompt_version=settings.judge_prompt_version,
+        skipped=tuple(skipped),
+    )
+    drift = None
+    mismatch = ""
+    if baseline is not None:
+        mismatch = not_comparable(report, baseline)
+        if not mismatch:
+            drift = compare_with_baseline(report, baseline, settings.drift_tolerance)
+    summary = describe_report(report, drift)
+    print()
+    print(summary)
+    if mismatch:
+        print(f"\neval: not compared with the baseline ({mismatch})")
+    if objects is not None:
+        print(f"\neval: report saved as {save_report(objects, report)}")
+        if args.set_baseline:
+            set_baseline(objects, report)
+            print("eval: this run is now the baseline")
+    alarming = report.unsupported > 0 or (drift is not None and drift.alarming)
+    mailer = _operator_mailer() if args.notify and alarming else None
+    if mailer is not None:
+        mailer.send(
+            subject=f"Gita agent: lesson quality needs a look ({today.isoformat()})", text=summary
+        )
+        print("eval: the operator has been emailed")
     return 0
 
 
@@ -553,6 +760,40 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="compose and print; send and save nothing"
     )
     deliver.set_defaults(run=_deliver)
+
+    def store_options(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--pack-dir", type=Path, default=PACK_DIR)
+        parser.add_argument(
+            "--project", default="", help="Google Cloud project (or GCP_PROJECT_ID)"
+        )
+        parser.add_argument("--bucket", default="", help="private bucket (or GITA_BUCKET)")
+        parser.add_argument("--store-dir", type=Path, default=None, help="use a folder instead")
+        parser.add_argument(
+            "--notify", action="store_true", help="email the operator if something needs a look"
+        )
+
+    models = commands.add_parser("models", help="the catalogue of models on Vertex AI")
+    models_commands = models.add_subparsers(
+        dest="models_command", metavar="<action>", required=True
+    )
+    watch = models_commands.add_parser(
+        "watch", help="compare the catalogue with the saved copy and report what changed"
+    )
+    store_options(watch)
+    watch.set_defaults(run=_models_watch)
+
+    evals = commands.add_parser("eval", help="measure lesson quality (costs a little)")
+    eval_commands = evals.add_subparsers(dest="eval_command", metavar="<suite>", required=True)
+    faithfulness = eval_commands.add_parser(
+        "faithfulness", help="is every statement in his condensed passage in the source?"
+    )
+    store_options(faithfulness)
+    faithfulness.add_argument("--lessons", nargs="*", type=int, default=None, metavar="LESSON_NO")
+    faithfulness.add_argument("--writer", default="", help="try a different model as the writer")
+    faithfulness.add_argument(
+        "--set-baseline", action="store_true", help="make this run the baseline for drift checks"
+    )
+    faithfulness.set_defaults(run=_eval_faithfulness)
 
     sequence = commands.add_parser("sequence", help="the order of lessons through his talks")
     sequence_commands = sequence.add_subparsers(
