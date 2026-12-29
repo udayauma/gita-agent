@@ -895,6 +895,12 @@ Three things worth keeping.
   written in the teacher's name. So it came with its own check, a spec
   change, and a place in the faithfulness suite, rather than slipping in
   as formatting.
+- **The eval caught it the same hour.** With the thought added, the
+  suite went from no unsupported sentences to three, all thoughts, one of
+  them contradicting him. A stricter prompt did not fix it. What did was
+  moving the judge from a report into the path: a thought is shown only
+  when the judge confirms it against his words, and otherwise the
+  question stands alone. A prompt asks; a gate decides.
 
 ## Article outline (evolving)
 

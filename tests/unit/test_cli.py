@@ -392,6 +392,21 @@ def test_deliver_dry_run_prints_the_lesson_and_touches_nothing(
     assert not store.exists()
 
 
+def test_deliver_leaves_out_a_thought_the_judge_does_not_support(
+    deliver_workspace: tuple[Path, Path, Path],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+    FakeGenerator.judge_verdict = "unsupported"
+    try:
+        assert deliver(workspace, pack, store, "--dry-run", "--date", "2026-12-29") == 0
+    finally:
+        FakeGenerator.judge_verdict = "supported"
+    out = capsys.readouterr().out
+    assert "A question (written for this lesson)" in out
+    assert "He says an invented thing about work." not in out
+
+
 def test_deliver_says_what_is_not_configured(
     deliver_workspace: tuple[Path, Path, Path],
     monkeypatch: pytest.MonkeyPatch,

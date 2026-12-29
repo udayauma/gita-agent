@@ -180,6 +180,46 @@ class TestComposeTalkLesson:
         with pytest.raises(ComposeError, match="not a single statement"):
             compose_talk(ScriptedGenerator(paraphrase(GOOD_STRETCH), asks, asks, asks))
 
+    def test_a_confirmed_thought_is_kept(self) -> None:
+        seen: list[str] = []
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only())
+        record = composed(generator, thought_check=lambda t, c: seen.append(t))
+        assert (record.thought, seen) == (GOOD_THOUGHT, [GOOD_THOUGHT])
+
+    def test_a_doubted_thought_is_rewritten_with_the_reason(self) -> None:
+        second = {**question_only(), "thought": "He says a second invented thing."}
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only(), second)
+        record = composed(
+            generator,
+            thought_check=lambda t, c: "he does not say it" if t == GOOD_THOUGHT else None,
+        )
+        assert record.thought == "He says a second invented thing."
+        assert "says something he does not say (he does not say it)" in generator.prompts[2]
+
+    def test_a_thought_never_confirmed_leaves_the_question_alone(self) -> None:
+        answers = [question_only() for _ in range(3)]
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), *answers)
+        record = composed(generator, thought_check=lambda t, c: "unsupported")
+        assert (record.thought, record.question) == ("", GOOD_QUESTION)
+        assert generator.answers == []
+        assert GOOD_THOUGHT not in as_text(record)
+
+    def test_a_check_that_fails_leaves_the_question_alone(self) -> None:
+        def broken(thought: str, condensed: str) -> str | None:
+            raise TimeoutError("the judge did not answer")
+
+        answers = [question_only() for _ in range(3)]
+        record = composed(
+            ScriptedGenerator(paraphrase(GOOD_STRETCH), *answers), thought_check=broken
+        )
+        assert record.thought == ""
+
+    def test_an_invalid_last_draft_does_not_lose_the_earlier_valid_question(self) -> None:
+        bad = question_only("Go on a journey?")
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only(), bad, bad)
+        record = composed(generator, thought_check=lambda t, c: "unsupported")
+        assert (record.thought, record.question) == ("", GOOD_QUESTION)
+
     def test_provenance_uses_the_stretchs_transcript_version(self) -> None:
         segments = [segment("a", transcript_version="2026-12-28b")]
         record = composed(ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only()), segments)

@@ -15,6 +15,7 @@ from gita.evals.faithfulness import (
     JudgeError,
     LessonFaithfulness,
     SentenceVerdict,
+    doubt_about_thought,
     judge_condensation,
     split_sentences,
 )
@@ -301,6 +302,22 @@ class TestFaithfulnessJudge:
         result = judged(judge, thought=" He says an invented thing. ")
         assert "[4] He says an invented thing." in judge.prompts[0]
         assert [v.sentence for v in result.unsupported] == ["He says an invented thing."]
+
+    def test_a_thought_is_doubted_unless_fully_supported(self) -> None:
+        def doubt(*given: str) -> str | None:
+            return doubt_about_thought(
+                source_clips=["(invented clip)"],
+                condensation=CONDENSATION,
+                thought="He says an invented thing.",
+                prompt_template=TEMPLATE,
+                judge=FakeJudge(verdicts(*given)),
+            )
+
+        # Only the thought's own verdict, the last one, decides.
+        assert doubt("supported", "supported", "supported", "supported") is None
+        assert doubt("partly", "unsupported", "supported", "supported") is None
+        assert doubt("supported", "supported", "supported", "partly") == "partly: a note"
+        assert doubt("supported", "supported", "supported", "unsupported") == "unsupported: a note"
 
     def test_nothing_to_judge_is_an_error(self) -> None:
         with pytest.raises(JudgeError, match="nothing to judge"):

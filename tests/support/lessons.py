@@ -1,5 +1,6 @@
 """Invented material for composition tests: a verse, a passage, a match, a generator."""
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -160,6 +161,7 @@ def compose_talk(
     generator: ScriptedGenerator,
     segments: list[Segment] | None = None,
     related: str | None = None,
+    thought_check: Callable[[str, str], str | None] | None = None,
 ) -> LessonRecord | None:
     return compose_talk_lesson(
         lesson_no=7,
@@ -175,4 +177,5 @@ def compose_talk(
         model_id="test-model",
         canon_commit="abc1234def",
         now=lambda: FIXED_NOW,
+        thought_check=thought_check,
     )

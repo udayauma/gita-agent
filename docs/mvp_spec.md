@@ -56,9 +56,12 @@ with its English meaning (decided 2026-12-29):
 
 5. **A thought and a question** — his point in one plain line, then one
    question that follows from it. Both are generated and labelled. The
-   thought is shown as his point, so it is made from his passage alone and
-   is checked by the faithfulness suite (§6.8) like the rest of his
-   passage (decided 2026-12-29, after the owner rated 29 questions).
+   thought is shown as his point, so before a lesson is sent the judge
+   model (§6.8) compares it with his own words. A thought the judge does
+   not fully support is rewritten, and if none is confirmed the lesson
+   shows the question alone that day (decided 2026-12-29, after the owner
+   rated 29 questions and the first evaluation found thoughts that said
+   more than he did).
 
 **Nididhyasanam (Contemplation)**
 

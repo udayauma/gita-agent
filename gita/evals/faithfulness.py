@@ -93,6 +93,35 @@ def _read(data: dict[str, Any], count: int) -> list[tuple[Verdict, str]]:
     return [found[number] for number in range(1, count + 1)]
 
 
+def doubt_about_thought(
+    *,
+    source_clips: Sequence[str],
+    condensation: str,
+    thought: str,
+    prompt_template: str,
+    judge: Generator,
+) -> str | None:
+    """Why the judge does not fully support the thought, or ``None`` when it does.
+
+    Used before a lesson is sent: the thought is shown as his point, so anything
+    short of "supported" keeps it out of the lesson. The judge reads it after the
+    condensation, exactly as the suite does, because a thought judged on its own was
+    passed and then found unsupported in the suite (2026-12-29).
+    """
+    result = judge_condensation(
+        lesson_no=1,
+        source_clips=source_clips,
+        condensation=condensation,
+        prompt_template=prompt_template,
+        judge=judge,
+        thought=thought,
+    )
+    last = result.verdicts[-1]
+    if last.verdict == "supported":
+        return None
+    return f"{last.verdict}: {last.note}".rstrip(": ")
+
+
 def judge_condensation(
     *,
     lesson_no: int,

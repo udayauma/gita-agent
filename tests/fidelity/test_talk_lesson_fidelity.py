@@ -150,6 +150,19 @@ class TestGeneratedPartsAreLabelledAndValidated:
             f"A thought and a question {GENERATED_MARKER}",
         ]
 
+    def test_a_thought_the_judge_doubts_never_reaches_a_lesson(self) -> None:
+        # The thought is shown as his point, so one that is not confirmed against his
+        # words is left out and the question stands alone (mvp_spec section 2).
+        answers = [question_only() for _ in range(3)]
+        record = lesson(
+            ScriptedGenerator(paraphrase(GOOD_STRETCH), *answers),
+            thought_check=lambda thought, condensed: "unsupported",
+        )
+        text, page = as_text(record), as_html(record)
+        assert record.thought == ""
+        assert answers[0]["thought"] not in text and answers[0]["thought"] not in page
+        assert f"A question {GENERATED_MARKER}" in text
+
     @pytest.mark.parametrize("word", HARD_BANNED)
     def test_a_banned_word_never_reaches_a_talk_lesson(self, word: str) -> None:
         bad = question_only(f"What will {word} today?")
