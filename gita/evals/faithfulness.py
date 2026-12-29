@@ -100,8 +100,11 @@ def judge_condensation(
     condensation: str,
     prompt_template: str,
     judge: Generator,
+    thought: str = "",
 ) -> LessonFaithfulness:
-    sentences = split_sentences(condensation)
+    # The thought before the question is shown as his point, so it is held to the same
+    # standard as the condensation and judged as one more sentence.
+    sentences = split_sentences(condensation) + ([thought.strip()] if thought.strip() else [])
     if not sentences:
         raise JudgeError("there is nothing to judge")
     prompt = render_prompt(

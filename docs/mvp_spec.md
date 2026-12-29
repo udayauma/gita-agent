@@ -54,7 +54,11 @@ with its English meaning (decided 2026-12-29):
 
 **Mananam (Reflection)**
 
-5. **A question** — generated and labelled.
+5. **A thought and a question** — his point in one plain line, then one
+   question that follows from it. Both are generated and labelled. The
+   thought is shown as his point, so it is made from his passage alone and
+   is checked by the faithfulness suite (§6.8) like the rest of his
+   passage (decided 2026-12-29, after the owner rated 29 questions).
 
 **Nididhyasanam (Contemplation)**
 
@@ -344,7 +348,7 @@ here is not in the MVP.
 | M-5 | Sanskrit, transliteration and translation are byte-identical to the canon snapshot and never pass through a model. | P0-9, P0-19 |
 | M-6 | The teacher passage cites video ID and timestamp of a stored segment and links to that moment. | P0-10 |
 | M-7 | Teacher content comes only from stored segments. A talk-led lesson with no usable teacher content is skipped; a verse-led lesson with none is canon-only and says so. | P0-11 |
-| M-8 | Only "What it means" and the question under Mananam are generated; both are labelled and pass validation before send. | P0-12 |
+| M-8 | Only "What it means" and the thought and question under Mananam are generated; they are labelled and pass validation before send. | P0-12 |
 | M-9 | Every lesson record stores model ID, prompt version, canon commit and transcript version. | P0-13 |
 | M-10 | A sent lesson record is never modified. | P0-15 |
 | M-11 | Ingestion is idempotent per window: a rerun skips windows already stored. | P0-20 |

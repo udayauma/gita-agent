@@ -158,6 +158,7 @@ class FakeGenerator:
             return {"paraphrase": "He says an invented thing. " * 25, "usable": True}
         return {
             "what_it_means": "The verse says an invented thing. He adds a point.",
+            "thought": "He says an invented thing about work.",
             "question": "What do you notice?",
         }
 

@@ -533,6 +533,7 @@ def _eval_faithfulness(args: argparse.Namespace) -> int:
                     condensation=record.teacher.paraphrase,
                     prompt_template=template,
                     judge=judge,
+                    thought=record.thought,
                 )
             )
         except JudgeError as error:

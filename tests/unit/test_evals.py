@@ -246,13 +246,16 @@ TEMPLATE = "SOURCE:\n{source}\nSENTENCES:\n{sentences}"
 CONDENSATION = "He tells a story. He gives its point. He ends with a prayer."
 
 
-def judged(judge: FakeJudge, condensation: str = CONDENSATION) -> LessonFaithfulness:
+def judged(
+    judge: FakeJudge, condensation: str = CONDENSATION, thought: str = ""
+) -> LessonFaithfulness:
     return judge_condensation(
         lesson_no=4,
         source_clips=["(invented clip one)", "(invented clip two)"],
         condensation=condensation,
         prompt_template=TEMPLATE,
         judge=judge,
+        thought=thought,
     )
 
 
@@ -292,6 +295,12 @@ class TestFaithfulnessJudge:
         judge = FakeJudge(verdicts("supported"), verdicts("supported", "supported", "supported"))
         assert judged(judge).score == 1.0
         assert len(judge.prompts) == 2
+
+    def test_the_thought_is_judged_as_one_more_sentence(self) -> None:
+        judge = FakeJudge(verdicts("supported", "supported", "supported", "unsupported"))
+        result = judged(judge, thought=" He says an invented thing. ")
+        assert "[4] He says an invented thing." in judge.prompts[0]
+        assert [v.sentence for v in result.unsupported] == ["He says an invented thing."]
 
     def test_nothing_to_judge_is_an_error(self) -> None:
         with pytest.raises(JudgeError, match="nothing to judge"):

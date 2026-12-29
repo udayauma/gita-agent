@@ -11,17 +11,23 @@ import uuid
 from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
+from typing import Any
 
 from gita.compose.generate import Generator
 from gita.compose.lesson import (
-    COMPOSE_SCHEMA,
     PARAPHRASE_SCHEMA,
     TRIES,
     ComposeError,
     render_prompt,
     with_feedback,
 )
-from gita.compose.validate import STRETCH_WORDS, check_generated, check_paraphrase, check_question
+from gita.compose.validate import (
+    STRETCH_WORDS,
+    check_generated,
+    check_paraphrase,
+    check_question,
+    check_thought,
+)
 from gita.models import (
     LessonRecord,
     Provenance,
@@ -34,6 +40,18 @@ from gita.models import (
 )
 
 logger = logging.getLogger(__name__)
+
+# What it means is asked for only when a verse is shown; the thought and the question
+# are written for every lesson.
+TALK_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "what_it_means": {"type": "STRING"},
+        "thought": {"type": "STRING"},
+        "question": {"type": "STRING"},
+    },
+    "required": ["thought", "question"],
+}
 
 # A guide, not a rule of the product: how many verses a lesson shows in full when he
 # names more than that in one stretch. The rest are listed by number.
@@ -152,10 +170,12 @@ def compose_talk_lesson(
     prompt = base
     problems: list[str] = []
     for attempt in range(1, TRIES + 1):
-        data = generator.generate(prompt, COMPOSE_SCHEMA)
+        data = generator.generate(prompt, TALK_SCHEMA)
         question = str(data.get("question", "")).strip()
+        thought = str(data.get("thought", "")).strip()
         meaning = str(data.get("what_it_means", "")).strip() if verses else ""
         problems = check_generated(meaning, question) if verses else check_question(question)
+        problems += check_thought(thought)
         if not problems:
             return LessonRecord(
                 lesson_id=uuid.uuid4().hex,
@@ -165,6 +185,7 @@ def compose_talk_lesson(
                 verse_source=source,
                 also_cited=tuple(rest) if source == "cited" else (),
                 what_it_means=meaning,
+                thought=thought,
                 question=question,
                 teacher=teacher,
                 canon_only=False,
@@ -177,7 +198,8 @@ def compose_talk_lesson(
                 sent_at=now(),
             )
         logger.info("compose attempt %d rejected: %s", attempt, "; ".join(problems))
-        prompt = with_feedback(base, f"what_it_means: {meaning}\nquestion: {question}", problems)
+        draft = f"what_it_means: {meaning}\nthought: {thought}\nquestion: {question}"
+        prompt = with_feedback(base, draft, problems)
     raise ComposeError(
         f"lesson {lesson_no} failed validation after {TRIES} tries: " + "; ".join(problems)
     )

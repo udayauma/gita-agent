@@ -8,7 +8,7 @@ import pytest
 from gita.compose.lesson import ComposeError
 from gita.compose.render import CONTEMPLATION_LINE, NIDIDHYASANAM, RELATED_LABEL, subject
 from gita.compose.talk import VERSES_SHOWN, choose_cited
-from gita.compose.validate import check_paraphrase, check_question
+from gita.compose.validate import check_paraphrase, check_question, check_thought
 from gita.models import LessonRecord, VerseRef
 from gita.retrieval.embed import EmbeddingSet, normalise
 from gita.retrieval.match import Corpus, related_verse
@@ -16,6 +16,7 @@ from tests.support.lessons import (
     GOOD_MEANING,
     GOOD_QUESTION,
     GOOD_STRETCH,
+    GOOD_THOUGHT,
     ScriptedGenerator,
     as_html,
     as_text,
@@ -28,7 +29,11 @@ from tests.support.lessons import (
 
 
 def question_only(question: str = GOOD_QUESTION) -> dict[str, Any]:
-    return {"what_it_means": "", "question": question}
+    return {
+        "what_it_means": "",
+        "thought": "He says an invented thing about work.",
+        "question": question,
+    }
 
 
 def composed(*args: Any, **kwargs: Any) -> LessonRecord:
@@ -162,6 +167,19 @@ class TestComposeTalkLesson:
         with pytest.raises(ComposeError, match="journey"):
             compose_talk(ScriptedGenerator(paraphrase(GOOD_STRETCH), bad, bad, bad))
 
+    def test_the_thought_is_kept_with_the_question(self) -> None:
+        record = composed(ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only()))
+        assert (record.thought, record.question) == (GOOD_THOUGHT, GOOD_QUESTION)
+
+    def test_a_missing_or_invalid_thought_is_regenerated_then_refused(self) -> None:
+        missing = {"what_it_means": "", "question": GOOD_QUESTION}
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), missing, question_only())
+        assert composed(generator).thought == GOOD_THOUGHT
+        assert "the thought is empty" in generator.prompts[2]
+        asks = {**question_only(), "thought": "Is this a thought?"}
+        with pytest.raises(ComposeError, match="not a single statement"):
+            compose_talk(ScriptedGenerator(paraphrase(GOOD_STRETCH), asks, asks, asks))
+
     def test_provenance_uses_the_stretchs_transcript_version(self) -> None:
         segments = [segment("a", transcript_version="2026-12-28b")]
         record = composed(ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only()), segments)
@@ -180,6 +198,15 @@ class TestValidateForTalks:
         assert check_question("") == ["the question is empty"]
         assert any("single question" in p for p in check_question("Do this."))
 
+    def test_thought_on_its_own(self) -> None:
+        assert check_thought(GOOD_THOUGHT) == []
+        assert check_thought(" ") == ["the thought is empty"]
+        assert any("single statement" in p for p in check_thought("One point. And another."))
+        assert any("single statement" in p for p in check_thought("Is it a point?"))
+        assert any("over 22 words" in p for p in check_thought("word " * 23 + "end."))
+        assert any("banned words: journey" in p for p in check_thought("Life is a journey."))
+        assert any("quotation marks" in p for p in check_thought('He says "go".'))
+
 
 class TestRenderTalkLesson:
     def cited(self) -> LessonRecord:
@@ -197,7 +224,9 @@ class TestRenderTalkLesson:
             "The verse he refers to",
             "What it means (written for this lesson)",
             "Mananam (Reflection)",
-            "A question (written for this lesson)",
+            "A thought and a question (written for this lesson)",
+            GOOD_THOUGHT,
+            GOOD_QUESTION,
             "Nididhyasanam (Contemplation)",
             CONTEMPLATION_LINE,
         ]
@@ -232,6 +261,19 @@ class TestRenderTalkLesson:
         assert "Verse and translation" not in text
         assert "Passage: Sri Test Teacher" in text
         assert as_html(record).count("written for this lesson") == 1
+
+    def test_the_thought_leads_the_question_in_italics(self) -> None:
+        page = as_html(self.cited())
+        assert f"<p><em>{GOOD_THOUGHT}</em></p>\n<p>{GOOD_QUESTION}</p>" in page
+        assert page.count("<em>") == 1
+
+    def test_a_record_without_a_thought_shows_the_question_alone(self) -> None:
+        # Records written before the thought existed must still render.
+        old = LessonRecord.model_validate({**self.cited().model_dump(), "thought": ""})
+        text = as_text(old)
+        assert "A question (written for this lesson)" in text
+        assert "A thought and a question" not in text and GOOD_THOUGHT not in text
+        assert "<em>" not in as_html(old)
 
     def test_subject_lines(self) -> None:
         assert subject(self.cited()) == "Gita lesson 7: 2.47"

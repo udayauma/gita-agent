@@ -87,8 +87,13 @@ def paraphrase(text: str = GOOD_PARAPHRASE, usable: bool = True) -> dict[str, An
     return {"paraphrase": text, "usable": usable}
 
 
-def generated(meaning: str = GOOD_MEANING, question: str = GOOD_QUESTION) -> dict[str, Any]:
-    return {"what_it_means": meaning, "question": question}
+GOOD_THOUGHT = "He says an invented thing about work."
+
+
+def generated(
+    meaning: str = GOOD_MEANING, question: str = GOOD_QUESTION, thought: str = GOOD_THOUGHT
+) -> dict[str, Any]:
+    return {"what_it_means": meaning, "thought": thought, "question": question}
 
 
 def compose(

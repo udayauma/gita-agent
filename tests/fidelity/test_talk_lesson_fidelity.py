@@ -39,7 +39,11 @@ def lesson(*args: object, **kwargs: object) -> LessonRecord:
 
 
 def question_only(question: str = GOOD_QUESTION) -> dict[str, str]:
-    return {"what_it_means": "", "question": question}
+    return {
+        "what_it_means": "",
+        "thought": "He says an invented thing about work.",
+        "question": question,
+    }
 
 
 class TestVersesAreTheCanons:
@@ -143,7 +147,7 @@ class TestGeneratedPartsAreLabelledAndValidated:
         marked = [line for line in as_text(record).splitlines() if GENERATED_MARKER in line]
         assert marked == [
             f"What it means {GENERATED_MARKER}",
-            f"A question {GENERATED_MARKER}",
+            f"A thought and a question {GENERATED_MARKER}",
         ]
 
     @pytest.mark.parametrize("word", HARD_BANNED)

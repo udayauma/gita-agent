@@ -29,6 +29,8 @@ MEANING_SENTENCES = (2, 4)
 MEANING_MAX_WORDS = 110
 # The question is carried through a day, so it is kept short enough to remember.
 QUESTION_MAX_WORDS = 25
+# The thought that leads into the question is one line, not a second passage.
+THOUGHT_MAX_WORDS = 22
 PARAPHRASE_WORDS = (80, 220)
 # A talk-led lesson condenses two to four clips, so it may run longer.
 STRETCH_WORDS = (110, 330)
@@ -100,6 +102,19 @@ def check_question(question: str) -> list[str]:
     if word_count(asked) > QUESTION_MAX_WORDS:
         problems.append(f"the question is over {QUESTION_MAX_WORDS} words")
     return problems + _common("the question", asked)
+
+
+def check_thought(thought: str) -> list[str]:
+    """Problems with the one-line thought that leads into the question."""
+    said = thought.strip()
+    if not said:
+        return ["the thought is empty"]
+    problems: list[str] = []
+    if said.endswith("?") or sentence_count(said) != 1:
+        problems.append("the thought is not a single statement")
+    if word_count(said) > THOUGHT_MAX_WORDS:
+        problems.append(f"the thought is over {THOUGHT_MAX_WORDS} words")
+    return problems + _common("the thought", said)
 
 
 def check_paraphrase(paraphrase: str, limits: tuple[int, int] = PARAPHRASE_WORDS) -> list[str]:
