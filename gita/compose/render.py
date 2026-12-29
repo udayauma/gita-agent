@@ -2,7 +2,7 @@
 
 A lesson is laid out as the three steps of Vedantic learning (docs/mvp_spec.md section 2):
 Shravanam, listening to the teacher and the verse; Mananam, turning it over with a
-question; Nididhyasanam, sitting quietly with it. The two generated parts carry the
+question; Nididhyasanam, sitting quietly with it. The generated parts carry the
 marker that tells the reader the model wrote them (M-8); the verse, the teacher's
 passage and the fixed closing line carry none.
 """
@@ -29,6 +29,8 @@ class Part:
 
     label: str
     lines: list[str]
+    # How many of the leading lines are a lead-in, shown in italics in the email.
+    lead: int = 0
 
 
 @dataclass(frozen=True)
@@ -140,6 +142,17 @@ def _footer(record: LessonRecord, teacher_name: str, video_titles: Mapping[str, 
     return footer
 
 
+def _reflection(record: LessonRecord) -> Part:
+    """Mananam's generated lines: his point in one line, when there is one, then the question."""
+    if record.thought:
+        return Part(
+            f"A thought and a question {GENERATED_MARKER}",
+            [record.thought, record.question],
+            lead=1,
+        )
+    return Part(f"A question {GENERATED_MARKER}", [record.question])
+
+
 def _sections(
     record: LessonRecord,
     honorific: str,
@@ -173,7 +186,7 @@ def _sections(
     return [
         Section("Where we are", [Part("", [position])]),
         Section(SHRAVANAM, listening, link=link),
-        Section(MANANAM, [Part(f"A question {GENERATED_MARKER}", [record.question])]),
+        Section(MANANAM, [_reflection(record)]),
         Section(NIDIDHYASANAM, [Part("", [CONTEMPLATION_LINE])]),
         Section("", [Part("", _footer(record, teacher_name, video_titles))]),
     ]
@@ -240,7 +253,8 @@ def render_html(
         for part in section.parts:
             if part.label:
                 parts.append(f'<h3 style="{LABEL_STYLE}">{html.escape(part.label)}</h3>')
-            for line in part.lines:
-                parts.append(f"<p>{html.escape(line).replace(chr(10), '<br>')}</p>")
+            for index, line in enumerate(part.lines):
+                shown = html.escape(line).replace(chr(10), "<br>")
+                parts.append(f"<p><em>{shown}</em></p>" if index < part.lead else f"<p>{shown}</p>")
     parts.append("</div>")
     return "\n".join(parts)

@@ -11,17 +11,23 @@ import uuid
 from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
+from typing import Any
 
 from gita.compose.generate import Generator
 from gita.compose.lesson import (
-    COMPOSE_SCHEMA,
     PARAPHRASE_SCHEMA,
     TRIES,
     ComposeError,
     render_prompt,
     with_feedback,
 )
-from gita.compose.validate import STRETCH_WORDS, check_generated, check_paraphrase, check_question
+from gita.compose.validate import (
+    STRETCH_WORDS,
+    check_generated,
+    check_paraphrase,
+    check_question,
+    check_thought,
+)
 from gita.models import (
     LessonRecord,
     Provenance,
@@ -34,6 +40,18 @@ from gita.models import (
 )
 
 logger = logging.getLogger(__name__)
+
+# What it means is asked for only when a verse is shown; the thought and the question
+# are written for every lesson.
+TALK_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "what_it_means": {"type": "STRING"},
+        "thought": {"type": "STRING"},
+        "question": {"type": "STRING"},
+    },
+    "required": ["thought", "question"],
+}
 
 # A guide, not a rule of the product: how many verses a lesson shows in full when he
 # names more than that in one stretch. The rest are listed by number.
@@ -103,8 +121,13 @@ def compose_talk_lesson(
     model_id: str,
     canon_commit: str,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    thought_check: Callable[[str, str], str | None] | None = None,
 ) -> LessonRecord | None:
     """A lesson for one stretch of the talk, or ``None`` if the stretch holds no teaching.
+
+    ``thought_check`` is given the thought and the condensed passage and returns why the
+    thought is not supported by his words, or ``None`` when it is. A thought that is
+    never confirmed is left out of the lesson.
 
     ``segments`` are stored clips, in order. ``verse_for`` returns the canon verse, or
     ``None`` for a reference the canon does not contain. ``related`` suggests a verse
@@ -149,35 +172,66 @@ def compose_talk_lesson(
     else:
         base = render_prompt(prompts.question, teacher=condensed)
 
+    def record(meaning: str, thought: str, question: str) -> LessonRecord:
+        return LessonRecord(
+            lesson_id=uuid.uuid4().hex,
+            lesson_date=lesson_date,
+            lesson_no=lesson_no,
+            verses=tuple(verses),
+            verse_source=source,
+            also_cited=tuple(rest) if source == "cited" else (),
+            what_it_means=meaning,
+            thought=thought,
+            question=question,
+            teacher=teacher,
+            canon_only=False,
+            provenance=Provenance(
+                model_id=model_id,
+                prompt_version=prompts.version,
+                canon_commit=canon_commit,
+                transcript_version=first.transcript_version,
+            ),
+            sent_at=now(),
+        )
+
     prompt = base
     problems: list[str] = []
+    # The last draft that was valid in every way except that its thought was doubted.
+    without_thought: tuple[str, str] | None = None
     for attempt in range(1, TRIES + 1):
-        data = generator.generate(prompt, COMPOSE_SCHEMA)
+        data = generator.generate(prompt, TALK_SCHEMA)
         question = str(data.get("question", "")).strip()
+        thought = str(data.get("thought", "")).strip()
         meaning = str(data.get("what_it_means", "")).strip() if verses else ""
         problems = check_generated(meaning, question) if verses else check_question(question)
+        problems += check_thought(thought)
         if not problems:
-            return LessonRecord(
-                lesson_id=uuid.uuid4().hex,
-                lesson_date=lesson_date,
-                lesson_no=lesson_no,
-                verses=tuple(verses),
-                verse_source=source,
-                also_cited=tuple(rest) if source == "cited" else (),
-                what_it_means=meaning,
-                question=question,
-                teacher=teacher,
-                canon_only=False,
-                provenance=Provenance(
-                    model_id=model_id,
-                    prompt_version=prompts.version,
-                    canon_commit=canon_commit,
-                    transcript_version=first.transcript_version,
-                ),
-                sent_at=now(),
-            )
+            doubt = _doubt(thought_check, thought, condensed)
+            if doubt is None:
+                return record(meaning, thought, question)
+            without_thought = (meaning, question)
+            problems = [f"the thought says something he does not say ({doubt})"]
         logger.info("compose attempt %d rejected: %s", attempt, "; ".join(problems))
-        prompt = with_feedback(base, f"what_it_means: {meaning}\nquestion: {question}", problems)
+        draft = f"what_it_means: {meaning}\nthought: {thought}\nquestion: {question}"
+        prompt = with_feedback(base, draft, problems)
+    if without_thought is not None:
+        # A thought that cannot be confirmed is left out; the question stands alone
+        # rather than the lesson carrying a line he may not have said.
+        logger.warning("lesson %d: no thought was confirmed; sending the question alone", lesson_no)
+        return record(without_thought[0], "", without_thought[1])
     raise ComposeError(
         f"lesson {lesson_no} failed validation after {TRIES} tries: " + "; ".join(problems)
     )
+
+
+def _doubt(
+    thought_check: Callable[[str, str], str | None] | None, thought: str, condensed: str
+) -> str | None:
+    """The check's objection to a thought, or ``None``. A check that fails is an objection."""
+    if thought_check is None:
+        return None
+    try:
+        return thought_check(thought, condensed)
+    except Exception as error:  # the lesson must not depend on the judge being reachable
+        logger.warning("the thought could not be checked: %s", type(error).__name__)
+        return "it could not be checked"

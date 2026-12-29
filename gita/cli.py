@@ -18,7 +18,12 @@ from gita.compose.talk import TalkPrompts, compose_talk_lesson
 from gita.deliver.mail import Mailer, SmtpMailer
 from gita.deliver.run import DeliveryError, Rendered, deliver_once, notify_failure
 from gita.deliver.store import LessonStore, LocalObjectStore, ObjectStore, gcs_store, sync_down
-from gita.evals.faithfulness import JudgeError, LessonFaithfulness, judge_condensation
+from gita.evals.faithfulness import (
+    JudgeError,
+    LessonFaithfulness,
+    doubt_about_thought,
+    judge_condensation,
+)
 from gita.evals.models import (
     Catalogue,
     CatalogueError,
@@ -183,7 +188,9 @@ def read_prompts(pack_dir: Path, version: str) -> Prompts:
     folder = pack_dir / "prompts"
     return Prompts(
         paraphrase=(folder / f"paraphrase_{version}.txt").read_text(encoding="utf-8"),
-        compose=(folder / f"compose_{version}.txt").read_text(encoding="utf-8"),
+        # The verse-led preview has its own prompt: it writes no thought, so it must not
+        # be asked for a question that follows from one.
+        compose=(folder / f"verse_{version}.txt").read_text(encoding="utf-8"),
         version=version,
     )
 
@@ -312,6 +319,14 @@ class TalkSetup:
         self._generator = VertexGenerator(
             vertex_client(project, timeout_ms=REQUEST_TIMEOUT_MS), self.writer_model
         )
+        # The judge confirms the thought against his words before a lesson may carry it.
+        self._judge = VertexGenerator(
+            vertex_client(project, timeout_ms=REQUEST_TIMEOUT_MS),
+            manifest.evaluation.judge_model_id,
+        )
+        self._judge_prompt = (
+            folder / f"judge_faithfulness_{manifest.evaluation.judge_prompt_version}.txt"
+        ).read_text(encoding="utf-8")
         self._titles = {video.video_id: video.title for video in manifest.videos}
 
     def missing_clips(self, number: int) -> list[str]:
@@ -344,6 +359,13 @@ class TalkSetup:
             generator=self._generator,
             model_id=self.writer_model,
             canon_commit=self._snapshot.canon_commit,
+            thought_check=lambda thought, condensed: doubt_about_thought(
+                source_clips=self.source_clips(number),
+                condensation=condensed,
+                thought=thought,
+                prompt_template=self._judge_prompt,
+                judge=self._judge,
+            ),
         )
 
     def source_clips(self, number: int) -> list[str]:
@@ -533,6 +555,7 @@ def _eval_faithfulness(args: argparse.Namespace) -> int:
                     condensation=record.teacher.paraphrase,
                     prompt_template=template,
                     judge=judge,
+                    thought=record.thought,
                 )
             )
         except JudgeError as error:

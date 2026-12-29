@@ -871,6 +871,37 @@ Nididhyasanam. The answer chosen was a fixed line, the same every day and
 not written by the model, so the count of generated parts (M-8) did not
 grow to fit a heading.
 
+## 2026-12-29 · Twenty-nine ratings rewrote the question prompt
+
+The owner rated 29 generated questions good, acceptable or poor: 14, 12
+and 3. The grades mattered less than the sentences beside them. "I do
+not understand what the question is asking me to think about." "Feels
+very impersonal." "You do not fight desires." Each was a rule the prompt
+did not have: name what to look at, leave his illustrations in the
+passage, assume nothing about the reader.
+
+Three things worth keeping.
+
+- **The best label was a reaction, not a grade.** One question sent her
+  from fear to what she was expecting. That paragraph became the prompt's
+  statement of purpose, in place of a list of adjectives.
+- **The first rewrite overcorrected.** Told to "ask what lies underneath"
+  with fear as the example, the model asked about fear almost every time
+  and turned questions into charges ("pampering", "pretending"). An
+  example in a prompt is read as the pattern. The second draft named the
+  failure and said why.
+- **Her fix for a long sentence added a generated part.** A one-line
+  thought before the question reads better, and it is one more sentence
+  written in the teacher's name. So it came with its own check, a spec
+  change, and a place in the faithfulness suite, rather than slipping in
+  as formatting.
+- **The eval caught it the same hour.** With the thought added, the
+  suite went from no unsupported sentences to three, all thoughts, one of
+  them contradicting him. A stricter prompt did not fix it. What did was
+  moving the judge from a report into the path: a thought is shown only
+  when the judge confirms it against his words, and otherwise the
+  question stands alone. A prompt asks; a gate decides.
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less

@@ -202,6 +202,9 @@ class LessonRecord(Record):
     # Verses he also refers to in this stretch that the lesson does not show in full.
     also_cited: tuple[VerseRef, ...] = ()
     what_it_means: str = ""
+    # His point in one generated line, shown before the question (mvp_spec section 2).
+    # Empty on verse-led lessons and on records written before 2026-12-29.
+    thought: str = ""
     question: NonEmpty
     teacher: TeacherPassage | None
     canon_only: bool

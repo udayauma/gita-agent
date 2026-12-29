@@ -39,7 +39,11 @@ def lesson(*args: object, **kwargs: object) -> LessonRecord:
 
 
 def question_only(question: str = GOOD_QUESTION) -> dict[str, str]:
-    return {"what_it_means": "", "question": question}
+    return {
+        "what_it_means": "",
+        "thought": "He says an invented thing about work.",
+        "question": question,
+    }
 
 
 class TestVersesAreTheCanons:
@@ -143,8 +147,21 @@ class TestGeneratedPartsAreLabelledAndValidated:
         marked = [line for line in as_text(record).splitlines() if GENERATED_MARKER in line]
         assert marked == [
             f"What it means {GENERATED_MARKER}",
-            f"A question {GENERATED_MARKER}",
+            f"A thought and a question {GENERATED_MARKER}",
         ]
+
+    def test_a_thought_the_judge_doubts_never_reaches_a_lesson(self) -> None:
+        # The thought is shown as his point, so one that is not confirmed against his
+        # words is left out and the question stands alone (mvp_spec section 2).
+        answers = [question_only() for _ in range(3)]
+        record = lesson(
+            ScriptedGenerator(paraphrase(GOOD_STRETCH), *answers),
+            thought_check=lambda thought, condensed: "unsupported",
+        )
+        text, page = as_text(record), as_html(record)
+        assert record.thought == ""
+        assert answers[0]["thought"] not in text and answers[0]["thought"] not in page
+        assert f"A question {GENERATED_MARKER}" in text
 
     @pytest.mark.parametrize("word", HARD_BANNED)
     def test_a_banned_word_never_reaches_a_talk_lesson(self, word: str) -> None:

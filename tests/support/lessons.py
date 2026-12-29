@@ -1,5 +1,6 @@
 """Invented material for composition tests: a verse, a passage, a match, a generator."""
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -87,8 +88,13 @@ def paraphrase(text: str = GOOD_PARAPHRASE, usable: bool = True) -> dict[str, An
     return {"paraphrase": text, "usable": usable}
 
 
-def generated(meaning: str = GOOD_MEANING, question: str = GOOD_QUESTION) -> dict[str, Any]:
-    return {"what_it_means": meaning, "question": question}
+GOOD_THOUGHT = "He says an invented thing about work."
+
+
+def generated(
+    meaning: str = GOOD_MEANING, question: str = GOOD_QUESTION, thought: str = GOOD_THOUGHT
+) -> dict[str, Any]:
+    return {"what_it_means": meaning, "thought": thought, "question": question}
 
 
 def compose(
@@ -155,6 +161,7 @@ def compose_talk(
     generator: ScriptedGenerator,
     segments: list[Segment] | None = None,
     related: str | None = None,
+    thought_check: Callable[[str, str], str | None] | None = None,
 ) -> LessonRecord | None:
     return compose_talk_lesson(
         lesson_no=7,
@@ -170,4 +177,5 @@ def compose_talk(
         model_id="test-model",
         canon_commit="abc1234def",
         now=lambda: FIXED_NOW,
+        thought_check=thought_check,
     )

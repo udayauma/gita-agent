@@ -28,7 +28,12 @@ NEXT_DAY = date(2026, 12, 30)
 def lesson(number: int, day: date = DAY) -> LessonRecord:
     record = compose_talk(
         ScriptedGenerator(
-            paraphrase(GOOD_STRETCH), {"what_it_means": "", "question": "What do you notice?"}
+            paraphrase(GOOD_STRETCH),
+            {
+                "what_it_means": "",
+                "thought": "He says an invented thing about work.",
+                "question": "What do you notice?",
+            },
         )
     )
     assert record is not None
