@@ -143,7 +143,7 @@ class TestGeneratedPartsAreLabelledAndValidated:
         marked = [line for line in as_text(record).splitlines() if GENERATED_MARKER.upper() in line]
         assert marked == [
             f"WHAT IT MEANS {GENERATED_MARKER.upper()}",
-            f"A QUESTION TO CARRY {GENERATED_MARKER.upper()}",
+            f"A QUESTION {GENERATED_MARKER.upper()}",
         ]
 
     @pytest.mark.parametrize("word", HARD_BANNED)

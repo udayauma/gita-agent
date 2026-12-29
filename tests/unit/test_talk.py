@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from gita.compose.lesson import ComposeError
-from gita.compose.render import RELATED_LABEL, subject
+from gita.compose.render import CONTEMPLATION_LINE, NIDIDHYASANAM, RELATED_LABEL, subject
 from gita.compose.talk import VERSES_SHOWN, choose_cited
 from gita.compose.validate import check_paraphrase, check_question
 from gita.models import LessonRecord, VerseRef
@@ -191,10 +191,15 @@ class TestRenderTalkLesson:
         text = as_text(self.cited(), total_lessons=190)
         labels = [
             "WHERE WE ARE",
+            "SHRAVANAM (LISTENING)",
+            "Listen: https://www.youtube.com/watch?v=",
             "FROM CHAGANTI GARU",
             "THE VERSE HE REFERS TO",
             "WHAT IT MEANS (WRITTEN FOR THIS LESSON)",
-            "A QUESTION TO CARRY (WRITTEN FOR THIS LESSON)",
+            "MANANAM (REFLECTION)",
+            "A QUESTION (WRITTEN FOR THIS LESSON)",
+            "NIDIDHYASANAM (CONTEMPLATION)",
+            CONTEMPLATION_LINE,
         ]
         positions = [text.index(label) for label in labels]
         assert positions == sorted(positions)
@@ -222,6 +227,8 @@ class TestRenderTalkLesson:
         text = as_text(record)
         assert "VERSE" not in text.replace("Verse and translation", "")
         assert "WHAT IT MEANS" not in text
+        for heading in ("SHRAVANAM (LISTENING)", "MANANAM (REFLECTION)", NIDIDHYASANAM.upper()):
+            assert heading in text
         assert "Verse and translation" not in text
         assert "Passage: Sri Test Teacher" in text
         assert as_html(record).count("written for this lesson") == 1

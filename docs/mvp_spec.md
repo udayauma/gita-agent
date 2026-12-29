@@ -31,11 +31,18 @@ Every morning Udaya receives one email that follows her teacher through
 his talks on the Bhagavad Gita, one complete thought at a time
 (decided 2026-12-28; the reasons are in §6.7):
 
-1. **Where we are** — which talk, how far through it, and the lesson's
-   place in the whole. No streaks, no percentages.
+The lesson opens with **Where we are** (which talk, how far through it,
+and the lesson's place in the whole; no streaks, no percentages) and then
+follows the three steps of Vedantic learning, each named in the lesson
+with its English meaning (decided 2026-12-29):
+
+**Shravanam (Listening)**
+
+1. **The link** — first, a link that opens the video where the stretch
+   begins.
 2. **From Chaganti garu** — what he says in this stretch of the talk,
    condensed from the stored transcript of two or three consecutive
-   clips, with a link that opens the video where the stretch begins.
+   clips.
 3. **The verse** — the verse or verses he refers to there: Sanskrit,
    transliteration, and a named English translation, copied from the
    canon. If he names none, a verse on the same theme may be shown,
@@ -44,7 +51,15 @@ his talks on the Bhagavad Gita, one complete thought at a time
 4. **What it means** — when a verse is shown, a short plain-English
    explanation of the verse and his point about it, generated and
    labelled as generated.
-5. **A question to carry** — generated and labelled.
+
+**Mananam (Reflection)**
+
+5. **A question** — generated and labelled.
+
+**Nididhyasanam (Contemplation)**
+
+6. **A closing line** — one short invitation to sit quietly with the
+   lesson. It is the same every day and is not written by the model.
 
 The parts of a lesson are those of product spec §6.1; their order, and
 what leads, are changed by §6.7. The fidelity contract in product spec
@@ -329,7 +344,7 @@ here is not in the MVP.
 | M-5 | Sanskrit, transliteration and translation are byte-identical to the canon snapshot and never pass through a model. | P0-9, P0-19 |
 | M-6 | The teacher passage cites video ID and timestamp of a stored segment and links to that moment. | P0-10 |
 | M-7 | Teacher content comes only from stored segments. A talk-led lesson with no usable teacher content is skipped; a verse-led lesson with none is canon-only and says so. | P0-11 |
-| M-8 | Only "What it means" and "A question to carry" are generated; both are labelled and pass validation before send. | P0-12 |
+| M-8 | Only "What it means" and the question under Mananam are generated; both are labelled and pass validation before send. | P0-12 |
 | M-9 | Every lesson record stores model ID, prompt version, canon commit and transcript version. | P0-13 |
 | M-10 | A sent lesson record is never modified. | P0-15 |
 | M-11 | Ingestion is idempotent per window: a rerun skips windows already stored. | P0-20 |

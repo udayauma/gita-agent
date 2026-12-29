@@ -854,6 +854,23 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-29 · A heading rename that became the lesson's structure
+
+The owner read three lessons and asked for a deeper title than "A
+question to carry". Asked for alternatives, the agent offered *mananam*,
+the second of the three steps of Vedantic learning. She took the whole
+frame instead of the one word: Shravanam (listening), Mananam
+(reflection), Nididhyasanam (contemplation) now name the lesson's
+sections, and the video link moved to the top of the listening.
+
+Two things worth keeping. First, the structure was already there; the
+lesson had been listening-then-question since the talk-led redesign, and
+the tradition simply had names for it. Second, three names for five parts
+forced a product decision the rename had hidden: what goes under
+Nididhyasanam. The answer chosen was a fixed line, the same every day and
+not written by the model, so the count of generated parts (M-8) did not
+grow to fit a heading.
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less

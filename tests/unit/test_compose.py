@@ -11,6 +11,7 @@ import pytest
 from gita.compose.generate import ATTEMPTS, GenerationError, VertexGenerator
 from gita.compose.lesson import ComposeError, compose_lesson, render_prompt
 from gita.compose.render import (
+    CONTEMPLATION_LINE,
     GENERATED_MARKER,
     canon_only_line,
     mmss,
@@ -275,10 +276,16 @@ class TestRender:
         text = as_text(self.with_teacher())
         labels = [
             "WHERE WE ARE",
+            "SHRAVANAM (LISTENING)",
+            "Listen: https://www.youtube.com/watch?v=vid123&t=830s",
             "THE VERSE",
             "WHAT IT MEANS (WRITTEN FOR THIS LESSON)",
             "FROM CHAGANTI GARU",
-            "A QUESTION TO CARRY (WRITTEN FOR THIS LESSON)",
+            "MANANAM (REFLECTION)",
+            "A QUESTION (WRITTEN FOR THIS LESSON)",
+            "NIDIDHYASANAM (CONTEMPLATION)",
+            CONTEMPLATION_LINE,
+            "Verse and translation:",
         ]
         positions = [text.index(label) for label in labels]
         assert positions == sorted(positions)
@@ -297,14 +304,16 @@ class TestRender:
     def test_footer_cites_translator_canon_and_passage(self) -> None:
         text = as_text(self.with_teacher())
         assert "translated by Test Translator (gita/gita, version abc1234)." in text
-        assert 'Passage: Sri Test Teacher, "Invented talk, part 7", from 13:50.' in text
-        assert "Listen: https://www.youtube.com/watch?v=vid123&t=830s" in text
+        assert text.rstrip().endswith(
+            'Passage: Sri Test Teacher, "Invented talk, part 7", from 13:50.'
+        )
 
     def test_canon_only_lesson_says_so_and_cites_no_passage(self) -> None:
         text = as_text(self.canon_only())
         assert canon_only_line("Chaganti garu") in text
         assert "Passage:" not in text
         assert "Listen:" not in text
+        assert "<a href" not in as_html(self.canon_only())
 
     def test_html_escapes_text_and_links_the_source(self) -> None:
         record = compose(
@@ -312,7 +321,10 @@ class TestRender:
         )
         page = as_html(record)
         assert "A &lt; B holds. And C &amp; D too." in page
-        assert '<a href="https://www.youtube.com/watch?v=vid123&amp;t=830s">' in page
+        link = '<a href="https://www.youtube.com/watch?v=vid123&amp;t=830s">'
+        assert page.count(link) == 1
+        assert page.index("Shravanam (Listening)") < page.index(link) < page.index("The verse")
+        assert f"{link}Listen to this stretch of the talk, from 13:50</a>" in page
         assert page.count(GENERATED_MARKER) == 2
 
     def test_subject_and_time_format(self) -> None:

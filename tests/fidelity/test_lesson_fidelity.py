@@ -129,7 +129,7 @@ class TestGeneratedPartsAreLabelledAndValidated:
         marked = [line for line in text.splitlines() if GENERATED_MARKER.upper() in line]
         assert marked == [
             f"WHAT IT MEANS {GENERATED_MARKER.upper()}",
-            f"A QUESTION TO CARRY {GENERATED_MARKER.upper()}",
+            f"A QUESTION {GENERATED_MARKER.upper()}",
         ]
         assert "THE VERSE\n" in text
         assert "FROM CHAGANTI GARU\n" in text
