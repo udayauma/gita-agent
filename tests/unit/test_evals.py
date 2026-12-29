@@ -1,9 +1,10 @@
 """Evaluation: the model watch, the faithfulness judge, reports and drift. Invented text."""
 
 import json
+import time
 import urllib.error
 import urllib.request
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ from gita.evals.report import (
     compare_with_baseline,
     describe_report,
     faithfulness_report,
+    not_comparable,
     read_baseline,
     save_report,
     set_baseline,
@@ -108,6 +110,11 @@ class TestCatalogue:
             "matching uses model-gone, which is no longer in the catalogue",
         ]
 
+    def test_a_stage_change_away_from_ga_is_named(self) -> None:
+        change = compare(catalogue(model_a="GA"), catalogue(model_a="PUBLIC_PREVIEW"))
+        assert change.anything
+        assert describe(change, []) == "Launch stage changed:\n  - model-a: GA to PUBLIC_PREVIEW"
+
     def test_summary_names_each_kind_of_change(self) -> None:
         change = compare(
             catalogue(model_a="GA", model_old="GA"),
@@ -147,16 +154,72 @@ class TestFetchCatalogue:
         assert seen["headers"]["X-goog-user-project"] == "my-project"
         assert seen["timeout"] > 0
 
-    def test_a_network_failure_is_a_catalogue_error_without_the_token(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        def urlopen(request: Any, timeout: float) -> Any:
-            raise urllib.error.URLError("down, token secret-token")
+    @pytest.fixture
+    def sleeps(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+        recorded: list[float] = []
+        monkeypatch.setattr(time, "sleep", recorded.append)
+        return recorded
+
+    def outcomes(self, monkeypatch: pytest.MonkeyPatch, *results: object) -> list[object]:
+        queue = list(results)
+        calls: list[object] = []
+
+        class Response:
+            def __init__(self, body: bytes) -> None:
+                self.body = body
+
+            def __enter__(self) -> "Response":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+            def read(self) -> bytes:
+                return self.body
+
+        def urlopen(request: Any, timeout: float) -> Response:
+            calls.append(request)
+            outcome = queue.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            assert isinstance(outcome, bytes)
+            return Response(outcome)
 
         monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        return calls
+
+    GOOD = json.dumps({"publisherModels": [{"name": "x/model-a", "launchStage": "GA"}]}).encode()
+
+    def http_error(self, code: int) -> urllib.error.HTTPError:
+        return urllib.error.HTTPError("https://example.test", code, "x", {}, None)  # type: ignore[arg-type]
+
+    def test_recovers_after_temporary_failures(
+        self, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+    ) -> None:
+        calls = self.outcomes(
+            monkeypatch, urllib.error.URLError("down"), self.http_error(503), self.GOOD
+        )
+        assert [m.name for m in fetch_catalogue(lambda: "tok", "p", DAY).models] == ["model-a"]
+        assert (len(calls), sleeps) == (3, [3, 6])
+
+    def test_gives_up_after_the_last_attempt_without_leaking_the_token(
+        self, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+    ) -> None:
+        calls = self.outcomes(
+            monkeypatch, *(urllib.error.URLError("down, token secret-token") for _ in range(3))
+        )
         with pytest.raises(CatalogueError) as raised:
             fetch_catalogue(lambda: "secret-token", "p", DAY)
         assert "secret-token" not in str(raised.value)
+        assert len(calls) == 3
+
+    def test_a_refusal_is_not_retried(
+        self, monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+    ) -> None:
+        calls = self.outcomes(monkeypatch, self.http_error(403), self.GOOD)
+        with pytest.raises(CatalogueError, match="HTTP 403"):
+            fetch_catalogue(lambda: "tok", "p", DAY)
+        assert (len(calls), sleeps) == (1, [])
 
 
 class FakeJudge:
@@ -245,12 +308,18 @@ def lesson_result(number: int, *items: str) -> LessonFaithfulness:
     )
 
 
-def report(*results: LessonFaithfulness, writer: str = "writer-a", day: date = DAY) -> SuiteReport:
+def report(
+    *results: LessonFaithfulness,
+    writer: str = "writer-a",
+    judge: str = "judge-b",
+    at: datetime = datetime(2026, 12, 29, 9, 30, 0, tzinfo=UTC),
+) -> SuiteReport:
     return faithfulness_report(
         list(results),
-        run_on=day,
+        run_on=DAY,
+        run_at=at,
         writer_model=writer,
-        judge_model="judge-b",
+        judge_model=judge,
         prompt_version="v2",
         judge_prompt_version="v1",
         skipped=(9,),
@@ -269,10 +338,46 @@ class TestReports:
     def test_saved_and_read_back(self, tmp_path: Path) -> None:
         objects = LocalObjectStore(tmp_path)
         made = report(lesson_result(1, "supported"))
-        assert save_report(objects, made) == "evals/reports/faithfulness/2026-12-29-writer-a.json"
+        assert (
+            save_report(objects, made)
+            == "evals/reports/faithfulness/2026-12-29T093000-writer-a.json"
+        )
         assert read_baseline(objects, "faithfulness") is None
         set_baseline(objects, made)
         assert read_baseline(objects, "faithfulness") == made
+
+    def test_a_second_run_the_same_day_does_not_replace_the_first(self, tmp_path: Path) -> None:
+        objects = LocalObjectStore(tmp_path)
+        morning = report(lesson_result(1, "supported"))
+        evening = report(
+            lesson_result(1, "unsupported"), at=datetime(2026, 12, 29, 18, 5, 0, tzinfo=UTC)
+        )
+        assert save_report(objects, morning) != save_report(objects, evening)
+        assert len(objects.list("evals/reports/faithfulness/")) == 2
+
+    def test_only_like_is_compared_with_like(self) -> None:
+        base = report(lesson_result(1, "supported"), lesson_result(2, "supported"))
+        assert (
+            not_comparable(report(lesson_result(1, "supported"), lesson_result(2, "partly")), base)
+            == ""
+        )
+        assert "different set of lessons" in not_comparable(
+            report(lesson_result(1, "supported")), base
+        )
+        other_judge = report(
+            lesson_result(1, "supported"), lesson_result(2, "supported"), judge="judge-c"
+        )
+        assert "the baseline's judge was judge-b" in not_comparable(other_judge, base)
+        other_writer = report(
+            lesson_result(1, "supported"), lesson_result(2, "supported"), writer="writer-z"
+        )
+        assert "the baseline's writer was writer-a" in not_comparable(other_writer, base)
+
+    def test_a_lesson_skipped_this_time_is_still_the_same_set(self) -> None:
+        base = report(lesson_result(1, "supported"), lesson_result(9, "supported"))
+        base = base.model_copy(update={"skipped": ()})
+        now = report(lesson_result(1, "supported"))  # lesson 9 came back with no teaching
+        assert not_comparable(now, base) == ""
 
     def test_a_small_dip_is_not_drift(self) -> None:
         base = report(lesson_result(1, *["supported"] * 20))

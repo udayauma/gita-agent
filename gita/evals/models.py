@@ -10,6 +10,8 @@ Only generally available models are offered as candidates (the owner's rule).
 """
 
 import json
+import logging
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -24,6 +26,10 @@ CATALOGUE_URL = (
     "?pageSize=200&listAllVersions=true"
 )
 TIMEOUT_S = 30
+ATTEMPTS = 3
+RETRY_WAIT_S = 3
+
+logger = logging.getLogger(__name__)
 GA = "GA"
 
 
@@ -91,13 +97,25 @@ def fetch_catalogue(
     request = urllib.request.Request(  # noqa: S310 - fixed https URL
         url, headers={"Authorization": f"Bearer {token()}", "x-goog-user-project": project}
     )
-    try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:  # noqa: S310
-            payload = json.load(response)
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
-        raise CatalogueError(
-            f"could not read the model catalogue ({type(error).__name__})"
-        ) from None
+    payload: object = None
+    last = "no attempt was made"
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:  # noqa: S310
+                payload = json.load(response)
+            break
+        except urllib.error.HTTPError as error:
+            last = f"HTTP {error.code}"
+            # A refusal (bad credentials, no permission) will not improve by asking again.
+            if error.code not in (429, 500, 502, 503, 504):
+                raise CatalogueError(f"could not read the model catalogue ({last})") from None
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
+            last = type(error).__name__
+        logger.warning("catalogue attempt %d of %d failed (%s)", attempt, ATTEMPTS, last)
+        if attempt < ATTEMPTS:
+            time.sleep(RETRY_WAIT_S * attempt)
+    else:
+        raise CatalogueError(f"could not read the model catalogue ({last})")
     if not isinstance(payload, dict):
         raise CatalogueError("the catalogue response is not an object")
     return parse_catalogue(payload, seen_on)
@@ -140,6 +158,14 @@ def describe(change: CatalogueChange, problems: list[str]) -> str:
     if others:
         lines += ["New, not yet generally available (ignored until they are):"]
         lines += [f"  - {model.name} ({model.launch_stage or 'no stage'})" for model in others]
+        lines += [""]
+    other_stages = [item for item in change.stage_changed if item[2] != GA]
+    if other_stages:
+        lines += ["Launch stage changed:"]
+        lines += [
+            f"  - {name}: {before or 'none'} to {after or 'none'}"
+            for name, before, after in other_stages
+        ]
         lines += [""]
     if change.removed:
         lines += ["No longer listed:"] + [f"  - {model.name}" for model in change.removed] + [""]

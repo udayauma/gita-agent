@@ -31,6 +31,7 @@ from gita.evals.report import (
     compare_with_baseline,
     describe_report,
     faithfulness_report,
+    not_comparable,
     read_baseline,
     save_report,
     set_baseline,
@@ -449,12 +450,20 @@ def _models_watch(
         return 1
     saved = objects.read(MODELS_KEY)
     problems = in_use_problems(now, manifest.models_in_use())
+    mailer = _operator_mailer() if args.notify else None
     if saved is None:
         objects.write(MODELS_KEY, now.model_dump_json().encode("utf-8"))
         ga = sum(model.generally_available for model in now.models)
         print(f"models: first look; saved {len(now.models)} models ({ga} generally available)")
-        for problem in problems:
-            print(f"models: WARNING: {problem}")
+        if problems:
+            warning = describe(compare(now, now), problems)
+            print(warning)
+            if mailer is not None:
+                mailer.send(
+                    subject=f"Gita agent: a model we depend on needs a look ({today.isoformat()})",
+                    text=warning,
+                )
+                print("models: the operator has been emailed")
         return 0
     change = compare(Catalogue.model_validate_json(saved), now)
     summary = describe(change, problems)
@@ -462,7 +471,6 @@ def _models_watch(
         print(f"models: no change since the last look ({len(now.models)} models)")
         return 0
     print(summary)
-    mailer = _operator_mailer() if args.notify else None
     if mailer is not None:
         mailer.send(
             subject=f"Gita agent: model catalogue changed ({today.isoformat()})", text=summary
@@ -483,6 +491,13 @@ def _eval_faithfulness(args: argparse.Namespace) -> int:
     writer = args.writer or manifest.composition.model_id
     if writer == settings.judge_model_id:
         print("eval: the writer and the judge must be different models")
+        return 2
+    objects = _open_store(args)
+    if args.set_baseline and objects is None:
+        # Checked before any model is called: a baseline with nowhere to live is lost.
+        print(
+            "eval: --set-baseline needs somewhere to save it: --bucket, GITA_BUCKET or --store-dir"
+        )
         return 2
     setup = TalkSetup(args.pack_dir, args.data_dir, manifest, project, writer_model=writer)
     numbers = args.lessons or list(settings.faithfulness_lessons)
@@ -523,22 +538,25 @@ def _eval_faithfulness(args: argparse.Namespace) -> int:
     report = faithfulness_report(
         results,
         run_on=today,
+        run_at=datetime.now(ZoneInfo("UTC")),
         writer_model=writer,
         judge_model=settings.judge_model_id,
         prompt_version=manifest.composition.prompt_version,
         judge_prompt_version=settings.judge_prompt_version,
         skipped=tuple(skipped),
     )
-    objects = _open_store(args)
     baseline = read_baseline(objects, report.suite) if objects is not None else None
-    drift = (
-        compare_with_baseline(report, baseline, settings.drift_tolerance)
-        if baseline is not None and baseline.writer_model == writer
-        else None
-    )
+    drift = None
+    mismatch = ""
+    if baseline is not None:
+        mismatch = not_comparable(report, baseline)
+        if not mismatch:
+            drift = compare_with_baseline(report, baseline, settings.drift_tolerance)
     summary = describe_report(report, drift)
     print()
     print(summary)
+    if mismatch:
+        print(f"\neval: not compared with the baseline ({mismatch})")
     if objects is not None:
         print(f"\neval: report saved as {save_report(objects, report)}")
         if args.set_baseline:

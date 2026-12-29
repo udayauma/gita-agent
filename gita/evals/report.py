@@ -5,7 +5,7 @@ holds none of the teacher's text beyond the single sentences the judge flagged, 
 is kept in the private bucket with everything else (M-13).
 """
 
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import Field
 
@@ -27,6 +27,8 @@ class FlaggedCase(Record):
 class SuiteReport(Record):
     suite: str = Field(min_length=1)
     run_on: date
+    # When the run finished; part of the report's key so that no run replaces another.
+    run_at: datetime
     writer_model: str = Field(min_length=1)
     judge_model: str = Field(min_length=1)
     prompt_version: str = Field(min_length=1)
@@ -40,7 +42,8 @@ class SuiteReport(Record):
 
     @property
     def key(self) -> str:
-        return f"{REPORTS_PREFIX}{self.suite}/{self.run_on.isoformat()}-{self.writer_model}.json"
+        stamp = self.run_at.strftime("%Y-%m-%dT%H%M%S")
+        return f"{REPORTS_PREFIX}{self.suite}/{stamp}-{self.writer_model}.json"
 
 
 class Drift(Record):
@@ -65,6 +68,7 @@ def faithfulness_report(
     results: list[LessonFaithfulness],
     *,
     run_on: date,
+    run_at: datetime,
     writer_model: str,
     judge_model: str,
     prompt_version: str,
@@ -79,6 +83,7 @@ def faithfulness_report(
     return SuiteReport(
         suite="faithfulness",
         run_on=run_on,
+        run_at=run_at,
         writer_model=writer_model,
         judge_model=judge_model,
         prompt_version=prompt_version,
@@ -117,6 +122,31 @@ def read_baseline(objects: ObjectStore, suite: str) -> SuiteReport | None:
 
 def set_baseline(objects: ObjectStore, report: SuiteReport) -> None:
     objects.write(baseline_key(report.suite), report.model_dump_json().encode("utf-8"))
+
+
+def not_comparable(report: SuiteReport, baseline: SuiteReport) -> str:
+    """Why a report cannot be measured against a baseline; empty if it can.
+
+    Scores are comparable only when the same lessons were judged by the same judge.
+    The writer's prompt version may differ: seeing what a prompt change did to the
+    score is exactly what the comparison is for.
+    """
+    reasons: list[str] = []
+    if report.suite != baseline.suite:
+        reasons.append("a different suite")
+    if report.writer_model != baseline.writer_model:
+        reasons.append(f"the baseline's writer was {baseline.writer_model}")
+    if set(report.lessons) | set(report.skipped) != set(baseline.lessons) | set(baseline.skipped):
+        reasons.append("a different set of lessons")
+    if (report.judge_model, report.judge_prompt_version) != (
+        baseline.judge_model,
+        baseline.judge_prompt_version,
+    ):
+        reasons.append(
+            f"the baseline's judge was {baseline.judge_model} "
+            f"(prompt {baseline.judge_prompt_version})"
+        )
+    return "; ".join(reasons)
 
 
 def compare_with_baseline(report: SuiteReport, baseline: SuiteReport, tolerance: float) -> Drift:

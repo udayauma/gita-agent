@@ -675,3 +675,60 @@ def test_eval_refuses_a_writer_that_is_also_the_judge(
     assert run_eval(workspace, pack, store, "--writer", "gemini-4-neon") == 2
     assert "must be different models" in capsys.readouterr().out
     assert FakeGenerator.calls == before
+
+
+def test_models_watch_emails_a_warning_found_on_the_first_look(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+
+    def judge_in_preview(project: str, day: Any) -> Catalogue:
+        return Catalogue(
+            seen_on=day,
+            models=(
+                ModelEntry(name="gemini-3.8-flash", launch_stage="GA"),
+                ModelEntry(name="gemini-4-neon", launch_stage="PUBLIC_PREVIEW"),
+                ModelEntry(name="gemini-embedding-2", launch_stage="GA"),
+            ),
+        )
+
+    capsys.readouterr()
+    assert watch(workspace, pack, store, judge_in_preview, "--notify") == 0
+    out = capsys.readouterr().out
+    assert "first look" in out
+    assert "judging uses gemini-4-neon, whose stage is PUBLIC_PREVIEW" in out
+    (notice,) = SentMail.messages
+    assert "a model we depend on needs a look" in notice["subject"]
+    assert "gemini-4-neon" in notice["text"]
+
+
+def test_eval_set_baseline_needs_a_store_before_any_model_call(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, _ = deliver_workspace
+    capsys.readouterr()
+    before = FakeGenerator.calls
+    assert run_cli(workspace, pack, "eval", "faithfulness", "--lessons", "1", "--set-baseline") == 2
+    assert "--set-baseline needs somewhere to save it" in capsys.readouterr().out
+    assert FakeGenerator.calls == before
+
+
+def test_eval_does_not_compare_with_a_baseline_from_a_different_judge(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    FakeGenerator.judge_verdict = "supported"
+    run_eval(workspace, pack, store, "--set-baseline")
+    manifest = json.loads((pack / "manifest.json").read_text())
+    manifest["evaluation"]["judge_model_id"] = "another-judge"
+    (pack / "manifest.json").write_text(json.dumps(manifest))
+    FakeGenerator.judge_verdict = "partly"
+    capsys.readouterr()
+    try:
+        assert run_eval(workspace, pack, store, "--notify") == 0
+    finally:
+        FakeGenerator.judge_verdict = "supported"
+    out = capsys.readouterr().out
+    assert "not compared with the baseline (the baseline's judge was gemini-4-neon" in out
+    assert "DRIFT" not in out
+    assert SentMail.messages == []
