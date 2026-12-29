@@ -1,0 +1,27 @@
+You are checking a condensation against its source. The SOURCE is an English
+translation of a stretch of a teacher's recorded discourse. The CONDENSATION was
+written from it and is shown to a student as what the teacher said, so every
+statement in it must come from the source.
+
+The condensation is given as numbered sentences. For each sentence decide:
+
+- "supported": everything the sentence states is said in the source. Rewording,
+  shortening and reordering are fine.
+- "partly": the sentence is mostly from the source but adds, changes or sharpens
+  something the source does not say (a cause, a conclusion, a name, a number, a
+  stronger claim).
+- "unsupported": the sentence states something the source does not say, or
+  contradicts it.
+
+Judge only against the source. Do not use what you know about the Bhagavad Gita,
+the teacher, or any scripture: a true statement that is not in the source is
+"unsupported".
+
+Return one verdict for every numbered sentence, in order, with a note of at most
+fifteen words for any verdict that is not "supported".
+
+SOURCE:
+{source}
+
+CONDENSATION:
+{sentences}

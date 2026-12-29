@@ -1,0 +1,304 @@
+"""Evaluation: the model watch, the faithfulness judge, reports and drift. Invented text."""
+
+import json
+import urllib.error
+import urllib.request
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from gita.deliver.store import LocalObjectStore
+from gita.evals.faithfulness import (
+    JudgeError,
+    LessonFaithfulness,
+    SentenceVerdict,
+    judge_condensation,
+    split_sentences,
+)
+from gita.evals.models import (
+    Catalogue,
+    CatalogueError,
+    ModelEntry,
+    compare,
+    describe,
+    fetch_catalogue,
+    in_use_problems,
+    parse_catalogue,
+)
+from gita.evals.report import (
+    SuiteReport,
+    compare_with_baseline,
+    describe_report,
+    faithfulness_report,
+    read_baseline,
+    save_report,
+    set_baseline,
+)
+
+DAY = date(2026, 12, 29)
+
+
+def catalogue(**stages: str) -> Catalogue:
+    return Catalogue(
+        seen_on=DAY,
+        models=tuple(
+            ModelEntry(name=name.replace("_", "-"), launch_stage=stage)
+            for name, stage in sorted(stages.items())
+        ),
+    )
+
+
+class TestCatalogue:
+    def test_parses_names_and_stages(self) -> None:
+        payload: dict[str, object] = {
+            "publisherModels": [
+                {"name": "publishers/google/models/model-b", "launchStage": "GA"},
+                {"name": "publishers/google/models/model-a", "launchStage": "PUBLIC_PREVIEW"},
+                {"name": "publishers/google/models/model-c"},
+                {"no-name": True},
+                "junk",
+            ]
+        }
+        parsed = parse_catalogue(payload, DAY)
+        assert [(m.name, m.launch_stage) for m in parsed.models] == [
+            ("model-a", "PUBLIC_PREVIEW"),
+            ("model-b", "GA"),
+            ("model-c", ""),
+        ]
+        assert [m.generally_available for m in parsed.models] == [False, True, False]
+
+    @pytest.mark.parametrize("payload", [{}, {"publisherModels": "x"}, {"publisherModels": []}])
+    def test_an_unusable_response_is_an_error(self, payload: dict[str, object]) -> None:
+        with pytest.raises(CatalogueError):
+            parse_catalogue(payload, DAY)
+
+    def test_nothing_changed(self) -> None:
+        same = catalogue(model_a="GA")
+        change = compare(same, same)
+        assert not change.anything
+        assert change.new_candidates == ()
+
+    def test_a_new_ga_model_is_a_candidate_and_a_preview_is_not(self) -> None:
+        change = compare(
+            catalogue(model_a="GA"),
+            catalogue(model_a="GA", model_new="GA", model_preview="PUBLIC_PREVIEW"),
+        )
+        assert [m.name for m in change.added] == ["model-new", "model-preview"]
+        assert change.new_candidates == ("model-new",)
+
+    def test_a_model_promoted_to_ga_becomes_a_candidate(self) -> None:
+        change = compare(catalogue(model_a="PUBLIC_PREVIEW"), catalogue(model_a="GA"))
+        assert change.stage_changed == (("model-a", "PUBLIC_PREVIEW", "GA"),)
+        assert change.new_candidates == ("model-a",)
+
+    def test_a_removed_model_is_reported(self) -> None:
+        change = compare(catalogue(model_a="GA", model_b="GA"), catalogue(model_a="GA"))
+        assert [m.name for m in change.removed] == ["model-b"]
+        assert change.anything
+
+    def test_trouble_with_models_we_depend_on(self) -> None:
+        now = catalogue(model_a="GA", model_b="PUBLIC_PREVIEW")
+        problems = in_use_problems(
+            now, {"composition": "model-a", "judging": "model-b", "matching": "model-gone"}
+        )
+        assert problems == [
+            "judging uses model-b, whose stage is PUBLIC_PREVIEW",
+            "matching uses model-gone, which is no longer in the catalogue",
+        ]
+
+    def test_summary_names_each_kind_of_change(self) -> None:
+        change = compare(
+            catalogue(model_a="GA", model_old="GA"),
+            catalogue(model_a="GA", model_new="GA", model_preview="PUBLIC_PREVIEW"),
+        )
+        text = describe(change, ["composition uses model-x, which is no longer in the catalogue"])
+        assert "Models we depend on:" in text
+        assert "New generally available models to evaluate:\n  - model-new" in text
+        assert "model-preview (PUBLIC_PREVIEW)" in text
+        assert "No longer listed:\n  - model-old" in text
+
+
+class TestFetchCatalogue:
+    def test_sends_a_token_and_project_and_parses(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        seen: dict[str, Any] = {}
+
+        class Response:
+            def __enter__(self) -> "Response":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+            def read(self) -> bytes:
+                return json.dumps(
+                    {"publisherModels": [{"name": "x/model-a", "launchStage": "GA"}]}
+                ).encode()
+
+        def urlopen(request: Any, timeout: float) -> Response:
+            seen.update(headers=dict(request.header_items()), timeout=timeout, url=request.full_url)
+            return Response()
+
+        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        result = fetch_catalogue(lambda: "tok", "my-project", DAY)
+        assert [m.name for m in result.models] == ["model-a"]
+        assert seen["headers"]["Authorization"] == "Bearer tok"
+        assert seen["headers"]["X-goog-user-project"] == "my-project"
+        assert seen["timeout"] > 0
+
+    def test_a_network_failure_is_a_catalogue_error_without_the_token(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def urlopen(request: Any, timeout: float) -> Any:
+            raise urllib.error.URLError("down, token secret-token")
+
+        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        with pytest.raises(CatalogueError) as raised:
+            fetch_catalogue(lambda: "secret-token", "p", DAY)
+        assert "secret-token" not in str(raised.value)
+
+
+class FakeJudge:
+    def __init__(self, *answers: Any) -> None:
+        self.answers = list(answers)
+        self.prompts: list[str] = []
+
+    def generate(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+        self.prompts.append(prompt)
+        answer: dict[str, Any] = self.answers.pop(0)
+        return answer
+
+
+def verdicts(*items: str) -> dict[str, Any]:
+    return {
+        "verdicts": [
+            {"number": n, "verdict": verdict, "note": "" if verdict == "supported" else "a note"}
+            for n, verdict in enumerate(items, 1)
+        ]
+    }
+
+
+TEMPLATE = "SOURCE:\n{source}\nSENTENCES:\n{sentences}"
+CONDENSATION = "He tells a story. He gives its point. He ends with a prayer."
+
+
+def judged(judge: FakeJudge, condensation: str = CONDENSATION) -> LessonFaithfulness:
+    return judge_condensation(
+        lesson_no=4,
+        source_clips=["(invented clip one)", "(invented clip two)"],
+        condensation=condensation,
+        prompt_template=TEMPLATE,
+        judge=judge,
+    )
+
+
+class TestFaithfulnessJudge:
+    def test_splits_sentences(self) -> None:
+        assert split_sentences(" One. Two?  Three! ") == ["One.", "Two?", "Three!"]
+        assert split_sentences("") == []
+
+    def test_scores_supported_partly_and_unsupported(self) -> None:
+        judge = FakeJudge(verdicts("supported", "partly", "unsupported"))
+        result = judged(judge)
+        assert result.score == pytest.approx(0.5)
+        assert [v.sentence for v in result.unsupported] == ["He ends with a prayer."]
+        assert len(result.flagged) == 2
+        assert "[1] He tells a story." in judge.prompts[0]
+        assert "(invented clip two)" in judge.prompts[0]
+
+    def test_all_supported_scores_one(self) -> None:
+        assert judged(FakeJudge(verdicts("supported", "supported", "supported"))).score == 1.0
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            {},
+            {"verdicts": "x"},
+            verdicts("supported", "supported"),
+            verdicts("supported", "supported", "supported", "supported"),
+            {"verdicts": [{"number": 1, "verdict": "maybe", "note": ""}]},
+            {"verdicts": [{"verdict": "supported"}]},
+        ],
+    )
+    def test_a_verdict_for_every_sentence_or_nothing(self, bad: dict[str, Any]) -> None:
+        with pytest.raises(JudgeError):
+            judged(FakeJudge(bad, bad))
+
+    def test_one_bad_answer_is_asked_for_again(self) -> None:
+        judge = FakeJudge(verdicts("supported"), verdicts("supported", "supported", "supported"))
+        assert judged(judge).score == 1.0
+        assert len(judge.prompts) == 2
+
+    def test_nothing_to_judge_is_an_error(self) -> None:
+        with pytest.raises(JudgeError, match="nothing to judge"):
+            judged(FakeJudge(), condensation="  ")
+
+
+def lesson_result(number: int, *items: str) -> LessonFaithfulness:
+    return LessonFaithfulness(
+        lesson_no=number,
+        verdicts=tuple(
+            SentenceVerdict(sentence=f"Sentence {n}.", verdict=v, note="why")
+            for n, v in enumerate(items, 1)
+        ),
+    )
+
+
+def report(*results: LessonFaithfulness, writer: str = "writer-a", day: date = DAY) -> SuiteReport:
+    return faithfulness_report(
+        list(results),
+        run_on=day,
+        writer_model=writer,
+        judge_model="judge-b",
+        prompt_version="v2",
+        judge_prompt_version="v1",
+        skipped=(9,),
+    )
+
+
+class TestReports:
+    def test_score_is_per_sentence_across_the_set(self) -> None:
+        made = report(
+            lesson_result(1, "supported", "supported", "supported"), lesson_result(2, "unsupported")
+        )
+        assert (made.score, made.sentences, made.unsupported) == (0.75, 4, 1)
+        assert made.lessons == (1, 2)
+        assert [(c.lesson_no, c.verdict) for c in made.flagged] == [(2, "unsupported")]
+
+    def test_saved_and_read_back(self, tmp_path: Path) -> None:
+        objects = LocalObjectStore(tmp_path)
+        made = report(lesson_result(1, "supported"))
+        assert save_report(objects, made) == "evals/reports/faithfulness/2026-12-29-writer-a.json"
+        assert read_baseline(objects, "faithfulness") is None
+        set_baseline(objects, made)
+        assert read_baseline(objects, "faithfulness") == made
+
+    def test_a_small_dip_is_not_drift(self) -> None:
+        base = report(lesson_result(1, *["supported"] * 20))
+        now = report(lesson_result(1, *["supported"] * 19, "partly"))
+        drift = compare_with_baseline(now, base, tolerance=0.05)
+        assert drift.drop == pytest.approx(0.025)
+        assert not drift.alarming
+
+    def test_a_fall_beyond_the_tolerance_is_drift(self) -> None:
+        base = report(lesson_result(1, *["supported"] * 10))
+        now = report(lesson_result(1, *["supported"] * 8, "partly", "partly", "partly", "partly"))
+        drift = compare_with_baseline(now, base, tolerance=0.05)
+        assert drift.alarming
+
+    def test_any_new_unsupported_sentence_is_drift(self) -> None:
+        base = report(lesson_result(1, *["supported"] * 40))
+        now = report(lesson_result(1, *["supported"] * 39, "unsupported"))
+        drift = compare_with_baseline(now, base, tolerance=0.05)
+        assert (drift.new_unsupported, drift.alarming) == (1, True)
+
+    def test_summary_reads_plainly(self) -> None:
+        base = report(lesson_result(1, *["supported"] * 10))
+        now = report(lesson_result(1, *["supported"] * 8, "unsupported", "unsupported"))
+        text = describe_report(now, compare_with_baseline(now, base, tolerance=0.05))
+        assert "Score: 80.0% of 10 sentences supported" in text
+        assert "Unsupported sentences: 2" in text
+        assert "down 20.0%" in text and "DRIFT" in text
+        assert "lesson 1 [unsupported] Sentence 9." in text
+        assert "skipped as holding no teaching: 1" in text

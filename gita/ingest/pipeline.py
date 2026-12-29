@@ -57,6 +57,16 @@ class CompositionSettings(Record):
     grouping_prompt_version: str = Field(min_length=1)
 
 
+class EvaluationSettings(Record):
+    # The judge scores what the writer produced; it must be a different model.
+    judge_model_id: str = Field(min_length=1)
+    judge_prompt_version: str = Field(min_length=1)
+    # A fixed set of lessons, so that runs can be compared with one another.
+    faithfulness_lessons: tuple[int, ...] = Field(min_length=1)
+    # How far the score may fall below the baseline before it counts as drift.
+    drift_tolerance: float = Field(ge=0.0, le=1.0)
+
+
 class Manifest(Record):
     pack_id: str
     teacher: str
@@ -66,7 +76,16 @@ class Manifest(Record):
     transcription: TranscriptionSettings
     retrieval: RetrievalSettings
     composition: CompositionSettings
+    evaluation: EvaluationSettings
     videos: tuple[Video, ...]
+
+    def models_in_use(self) -> dict[str, str]:
+        return {
+            "transcription": self.transcription.model_id,
+            "composition": self.composition.model_id,
+            "matching": self.retrieval.embedding_model_id,
+            "judging": self.evaluation.judge_model_id,
+        }
 
     def video(self, video_id: str) -> Video:
         for video in self.videos:

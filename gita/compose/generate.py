@@ -36,6 +36,14 @@ class VertexGenerator:
     def __init__(self, client: Any, model_id: str) -> None:
         self._client = client
         self._model_id = model_id
+        # Older models cap reasoning with a token budget; newer ones refuse a budget
+        # and take a level instead. Which one this model wants is learnt on first use.
+        self._use_level = False
+
+    def _reasoning(self) -> types.ThinkingConfig:
+        if self._use_level:
+            return types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW)
+        return types.ThinkingConfig(thinking_budget=THINKING_BUDGET)
 
     def generate(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         last_error: Exception | None = None
@@ -49,7 +57,7 @@ class VertexGenerator:
                         response_schema=schema,
                         temperature=TEMPERATURE,
                         max_output_tokens=MAX_OUTPUT_TOKENS,
-                        thinking_config=types.ThinkingConfig(thinking_budget=THINKING_BUDGET),
+                        thinking_config=self._reasoning(),
                     ),
                 )
                 data = json.loads(response.text or "")
@@ -58,6 +66,10 @@ class VertexGenerator:
                 return data
             except Exception as error:  # any SDK or parsing failure is retried, then reported
                 last_error = error
+                if not self._use_level and "thinking level" in str(error).lower():
+                    # This model wants a level, not a budget. Switch and ask again at once.
+                    self._use_level = True
+                    continue
                 logger.warning(
                     "generation attempt %d of %d failed (%s)",
                     attempt,
