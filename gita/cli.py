@@ -188,7 +188,9 @@ def read_prompts(pack_dir: Path, version: str) -> Prompts:
     folder = pack_dir / "prompts"
     return Prompts(
         paraphrase=(folder / f"paraphrase_{version}.txt").read_text(encoding="utf-8"),
-        compose=(folder / f"compose_{version}.txt").read_text(encoding="utf-8"),
+        # The verse-led preview has its own prompt: it writes no thought, so it must not
+        # be asked for a question that follows from one.
+        compose=(folder / f"verse_{version}.txt").read_text(encoding="utf-8"),
         version=version,
     )
 
