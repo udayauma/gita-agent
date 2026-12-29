@@ -3,20 +3,24 @@
 import argparse
 import logging
 import os
-from collections.abc import Sequence
-from datetime import date
+from collections.abc import Callable, Sequence
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from gita import __version__
 from gita.canon import CHAPTERS, build_snapshot, fetch_source, read_snapshot
 from gita.canon.loader import DEFAULT_TRANSLATOR, write_snapshot
 from gita.compose.generate import REQUEST_TIMEOUT_MS, VertexGenerator
 from gita.compose.lesson import Prompts, compose_lesson
-from gita.compose.render import render_text
+from gita.compose.render import render_html, render_text, subject
 from gita.compose.talk import TalkPrompts, compose_talk_lesson
+from gita.deliver.mail import Mailer, SmtpMailer
+from gita.deliver.run import DeliveryError, Rendered, deliver_once, notify_failure
+from gita.deliver.store import LessonStore, LocalObjectStore, ObjectStore, gcs_store, sync_down
 from gita.ingest.pipeline import Manifest, ingest_video, read_manifest, read_segments, segments_path
 from gita.ingest.transcribe import VertexTranscriber, vertex_client
-from gita.models import Segment, SequenceEntry, VerseRef
+from gita.models import LessonRecord, Segment, SequenceEntry, TalkSequence, VerseRef
 from gita.retrieval.embed import EmbeddingSet, VertexEmbedder, build_embeddings
 from gita.retrieval.match import Corpus, find_passages, related_verse
 from gita.sequence.group import build_sequence, grouping_for_talk, read_sequence, write_sequence
@@ -255,6 +259,89 @@ def _sequence_draft(args: argparse.Namespace) -> int:
     return 0
 
 
+class TalkSetup:
+    """Everything needed to compose and render talk-led lessons, loaded once."""
+
+    def __init__(self, pack_dir: Path, data_dir: Path, manifest: Manifest, project: str) -> None:
+        self.manifest = manifest
+        self.sequence: TalkSequence = read_sequence(sequence_path(pack_dir))
+        self._snapshot = read_snapshot(canon_snapshot_path(data_dir))
+        self._segments = {s.segment_id: s for s in _all_segments(manifest, data_dir)}
+        self._corpus = Corpus(
+            list(self._segments.values()),
+            EmbeddingSet.load(embeddings_dir(data_dir) / "passages.json").centred(),
+        )
+        self._verse_embeddings = EmbeddingSet.load(
+            embeddings_dir(data_dir) / "verses.json"
+        ).centred()
+        folder = pack_dir / "prompts"
+        version = manifest.composition.prompt_version
+        self._prompts = TalkPrompts(
+            talk=(folder / f"talk_{version}.txt").read_text(encoding="utf-8"),
+            compose=(folder / f"compose_{version}.txt").read_text(encoding="utf-8"),
+            question=(folder / f"question_{version}.txt").read_text(encoding="utf-8"),
+            version=version,
+        )
+        self._generator = VertexGenerator(
+            vertex_client(project, timeout_ms=REQUEST_TIMEOUT_MS), manifest.composition.model_id
+        )
+        self._titles = {video.video_id: video.title for video in manifest.videos}
+
+    def missing_clips(self, number: int) -> list[str]:
+        return [i for i in self.sequence.lesson(number).segment_ids if i not in self._segments]
+
+    def _related(self, segment_ids: Sequence[str]) -> VerseRef | None:
+        found = related_verse(
+            segment_ids,
+            corpus=self._corpus,
+            verse_embeddings=self._verse_embeddings,
+            threshold=self.manifest.retrieval.similarity_threshold,
+        )
+        return found[0] if found else None
+
+    def compose(self, number: int, day: date) -> LessonRecord | None:
+        # A lesson missing its conclusion must not be sent as if it were whole.
+        missing = self.missing_clips(number)
+        if missing:
+            raise ValueError(
+                f"lesson {number}: {len(missing)} of its clips are not transcribed yet "
+                f"(first missing: {missing[0]}); ingest that talk and try again"
+            )
+        return compose_talk_lesson(
+            lesson_no=number,
+            lesson_date=day,
+            segments=[self._segments[i] for i in self.sequence.lesson(number).segment_ids],
+            verse_for=self._snapshot.find,
+            related=self._related,
+            prompts=self._prompts,
+            generator=self._generator,
+            model_id=self.manifest.composition.model_id,
+            canon_commit=self._snapshot.canon_commit,
+        )
+
+    def text(self, record: LessonRecord) -> str:
+        return render_text(
+            record,
+            honorific=self.manifest.teacher_honorific,
+            teacher_name=self.manifest.teacher,
+            video_titles=self._titles,
+            total_lessons=len(self.sequence.lessons),
+        )
+
+    def rendered(self, record: LessonRecord) -> Rendered:
+        return Rendered(
+            subject=subject(record),
+            text=self.text(record),
+            html=render_html(
+                record,
+                honorific=self.manifest.teacher_honorific,
+                teacher_name=self.manifest.teacher,
+                video_titles=self._titles,
+                total_lessons=len(self.sequence.lessons),
+            ),
+        )
+
+
 def _lesson_talk(args: argparse.Namespace) -> int:
     """Compose talk-led lessons by number and print them. Nothing is sent or saved."""
     manifest = read_manifest(args.pack_dir / "manifest.json")
@@ -262,74 +349,117 @@ def _lesson_talk(args: argparse.Namespace) -> int:
     if not project:
         print("lesson: set --project or GCP_PROJECT_ID")
         return 2
-    sequence = read_sequence(sequence_path(args.pack_dir))
-    if any(not 1 <= number <= len(sequence.lessons) for number in args.numbers):
-        print(f"lesson: lesson numbers run from 1 to {len(sequence.lessons)}")
+    setup = TalkSetup(args.pack_dir, args.data_dir, manifest, project)
+    if any(not 1 <= number <= len(setup.sequence.lessons) for number in args.numbers):
+        print(f"lesson: lesson numbers run from 1 to {len(setup.sequence.lessons)}")
         return 2
-    snapshot = read_snapshot(canon_snapshot_path(args.data_dir))
-    segments = {s.segment_id: s for s in _all_segments(manifest, args.data_dir)}
-    corpus = Corpus(
-        list(segments.values()),
-        EmbeddingSet.load(embeddings_dir(args.data_dir) / "passages.json").centred(),
-    )
-    verse_embeddings = EmbeddingSet.load(embeddings_dir(args.data_dir) / "verses.json").centred()
-    folder = args.pack_dir / "prompts"
-    version = manifest.composition.prompt_version
-    prompts = TalkPrompts(
-        talk=(folder / f"talk_{version}.txt").read_text(encoding="utf-8"),
-        compose=(folder / f"compose_{version}.txt").read_text(encoding="utf-8"),
-        question=(folder / f"question_{version}.txt").read_text(encoding="utf-8"),
-        version=version,
-    )
-    generator = VertexGenerator(
-        vertex_client(project, timeout_ms=REQUEST_TIMEOUT_MS), manifest.composition.model_id
-    )
-
-    def related(segment_ids: Sequence[str]) -> VerseRef | None:
-        found = related_verse(
-            segment_ids,
-            corpus=corpus,
-            verse_embeddings=verse_embeddings,
-            threshold=manifest.retrieval.similarity_threshold,
-        )
-        return found[0] if found else None
-
-    # Every clip of every requested lesson must be stored before anything is composed:
-    # a lesson missing its conclusion must not be printed as if it were whole.
+    # Every clip of every requested lesson must be stored before anything is composed.
     for number in args.numbers:
-        missing = [i for i in sequence.lesson(number).segment_ids if i not in segments]
+        missing = setup.missing_clips(number)
         if missing:
             print(
                 f"lesson {number}: {len(missing)} of its clips are not transcribed yet "
                 f"(first missing: {missing[0]}); ingest that talk and try again"
             )
             return 2
-
     for number in args.numbers:
-        entry = sequence.lesson(number)
-        record = compose_talk_lesson(
-            lesson_no=number,
-            lesson_date=date.today(),
-            segments=[segments[i] for i in entry.segment_ids],
-            verse_for=snapshot.find,
-            related=related,
-            prompts=prompts,
-            generator=generator,
-            model_id=manifest.composition.model_id,
-            canon_commit=snapshot.canon_commit,
-        )
+        record = setup.compose(number, date.today())
         if record is None:
             print(f"lesson {number}: no teaching in this stretch; it would be skipped\n")
             continue
-        print(
-            render_text(
-                record,
-                honorific=manifest.teacher_honorific,
-                teacher_name=manifest.teacher,
-                video_titles={video.video_id: video.title for video in manifest.videos},
-                total_lessons=len(sequence.lessons),
-            )
+        print(setup.text(record))
+    return 0
+
+
+class NoMailer:
+    """Stands in for the mailer on a dry run; it must never be asked to send."""
+
+    def send(self, *, subject: str, text: str, html: str | None = None) -> str:
+        raise RuntimeError("a dry run does not send mail")
+
+
+def _today(timezone: str, given: str | None) -> date:
+    if given:
+        return date.fromisoformat(given)
+    return datetime.now(ZoneInfo(timezone)).date()
+
+
+def _deliver(
+    args: argparse.Namespace,
+    open_bucket: Callable[[str], ObjectStore] = gcs_store,
+) -> int:
+    """Send today's lesson once. With --dry-run, compose it and send or save nothing."""
+    env = os.environ
+    project = args.project or env.get("GCP_PROJECT_ID", "")
+    bucket = args.bucket or env.get("GITA_BUCKET", "")
+    needed = {"--project or GCP_PROJECT_ID": project}
+    if not args.store_dir:
+        needed["--bucket or GITA_BUCKET (or --store-dir)"] = bucket
+    if not args.dry_run:
+        needed["GITA_LEARNER_EMAIL"] = env.get("GITA_LEARNER_EMAIL", "")
+        needed["GITA_SENDER_EMAIL"] = env.get("GITA_SENDER_EMAIL", "")
+        needed["GITA_SMTP_PASSWORD"] = env.get("GITA_SMTP_PASSWORD", "")
+    missing = [name for name, value in needed.items() if not value]
+    if missing:
+        print("deliver: not configured: " + "; ".join(missing))
+        return 2
+
+    # The mailer comes first, so that a failure while fetching or loading data can
+    # still be reported to the operator (M-3).
+    mailer: Mailer = (
+        NoMailer()
+        if args.dry_run
+        else SmtpMailer(
+            sender=env["GITA_SENDER_EMAIL"],
+            recipient=env["GITA_LEARNER_EMAIL"],
+            password=env["GITA_SMTP_PASSWORD"],
         )
+    )
+    # Until the configured date is known, a failure notice is dated by the machine's
+    # clock. Everything from here on that can fail is inside the reporting below.
+    today = date.today()
+    try:
+        today = _today(env.get("GITA_TIMEZONE", "America/New_York"), args.date)
+        manifest = read_manifest(args.pack_dir / "manifest.json")
+        objects: ObjectStore
+        if args.store_dir:
+            objects = LocalObjectStore(args.store_dir)
+        else:
+            objects = open_bucket(bucket)
+            fetched = sync_down(objects, args.data_dir)
+            print(f"deliver: {fetched} data files fetched from the bucket")
+        setup = TalkSetup(args.pack_dir, args.data_dir, manifest, project)
+    except Exception as error:
+        problem = f"could not prepare the run ({type(error).__name__}: {error})"
+        if not args.dry_run:
+            notify_failure(mailer, today, problem)
+        print(f"deliver: FAILED for {today}: {problem}")
+        return 1
+    printed: list[str] = []
+
+    def render(record: LessonRecord) -> Rendered:
+        rendered = setup.rendered(record)
+        printed.append(rendered.text)
+        return rendered
+
+    try:
+        result = deliver_once(
+            today=today,
+            store=LessonStore(objects),
+            total_lessons=len(setup.sequence.lessons),
+            compose=setup.compose,
+            render=render,
+            mailer=mailer,
+            dry_run=args.dry_run,
+        )
+    except DeliveryError as error:
+        print(f"deliver: FAILED for {today}: {error}")
+        return 1
+    skipped = f", skipped {list(result.skipped)}" if result.skipped else ""
+    print(f"deliver: {today}: {result.outcome}, lesson {result.lesson_no}{skipped}")
+    if args.dry_run and printed:
+        print()
+        print(printed[-1])
     return 0
 
 
@@ -406,6 +536,23 @@ def build_parser() -> argparse.ArgumentParser:
     talk.add_argument("--pack-dir", type=Path, default=PACK_DIR)
     talk.add_argument("--project", default="", help="Google Cloud project (or GCP_PROJECT_ID)")
     talk.set_defaults(run=_lesson_talk)
+
+    deliver = commands.add_parser(
+        "deliver", help="send today's lesson once (the daily job); --dry-run sends nothing"
+    )
+    deliver.add_argument("--pack-dir", type=Path, default=PACK_DIR)
+    deliver.add_argument("--project", default="", help="Google Cloud project (or GCP_PROJECT_ID)")
+    deliver.add_argument("--bucket", default="", help="private bucket (or GITA_BUCKET)")
+    deliver.add_argument(
+        "--store-dir", type=Path, default=None, help="keep state and records in a folder instead"
+    )
+    deliver.add_argument(
+        "--date", default=None, help="YYYY-MM-DD; default is today in GITA_TIMEZONE"
+    )
+    deliver.add_argument(
+        "--dry-run", action="store_true", help="compose and print; send and save nothing"
+    )
+    deliver.set_defaults(run=_deliver)
 
     sequence = commands.add_parser("sequence", help="the order of lessons through his talks")
     sequence_commands = sequence.add_subparsers(

@@ -1,0 +1,79 @@
+# Deploying the daily job
+
+One Cloud Run Job, one Cloud Scheduler trigger, one secret. Run these from the
+repository root with `gcloud` signed in as the project owner. Nothing here is run
+automatically; each step changes the cloud project and is the owner's to approve.
+
+```
+PROJECT=gita-agent-prod
+REGION=us-central1
+BUCKET=gita-agent-prod-private
+SA=gita-daily@$PROJECT.iam.gserviceaccount.com
+```
+
+## 1. The mail password (owner only)
+
+Create a Gmail app password at https://myaccount.google.com/apppasswords, then store
+it. Type or paste it at the prompt; it is never put on a command line or in a file.
+
+```
+gcloud secrets create gita-smtp-password --project=$PROJECT --replication-policy=automatic
+read -s PW && printf '%s' "$PW" | gcloud secrets versions add gita-smtp-password --project=$PROJECT --data-file=- ; unset PW
+```
+
+## 2. A service account that can do only this job
+
+```
+gcloud iam service-accounts create gita-daily --project=$PROJECT --display-name="Gita daily lesson"
+gcloud storage buckets add-iam-policy-binding gs://$BUCKET --member=serviceAccount:$SA --role=roles/storage.objectUser
+gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:$SA --role=roles/aiplatform.user
+gcloud secrets add-iam-policy-binding gita-smtp-password --project=$PROJECT --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor
+```
+
+## 3. Build and create the job
+
+```
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com cloudscheduler.googleapis.com --project=$PROJECT
+gcloud run jobs deploy gita-daily --project=$PROJECT --region=$REGION --source=. \
+  --service-account=$SA --max-retries=1 --task-timeout=15m --memory=1Gi \
+  --set-env-vars=GCP_PROJECT_ID=$PROJECT,GITA_BUCKET=$BUCKET,GITA_TIMEZONE=America/New_York,GITA_SENDER_EMAIL=YOU@gmail.com,GITA_LEARNER_EMAIL=YOU@gmail.com \
+  --set-secrets=GITA_SMTP_PASSWORD=gita-smtp-password:latest
+```
+
+## 4. Try it
+
+A dry run composes today's lesson and prints it to the job's log; it sends and saves
+nothing.
+
+```
+gcloud run jobs execute gita-daily --project=$PROJECT --region=$REGION --args=--dry-run --wait
+```
+
+A real run sends one email and records it. Running it again the same day sends nothing.
+
+```
+gcloud run jobs execute gita-daily --project=$PROJECT --region=$REGION --wait
+```
+
+## 5. The schedule
+
+07:00 Eastern every day. If the first attempt fails, `--max-retries=1` on the job tries
+once more; a second failure emails the operator.
+
+```
+gcloud scheduler jobs create http gita-daily-7am --project=$PROJECT --location=$REGION \
+  --schedule="0 7 * * *" --time-zone="America/New_York" \
+  --uri="https://run.googleapis.com/v2/projects/$PROJECT/locations/$REGION/jobs/gita-daily:run" \
+  --http-method=POST --oauth-service-account-email=$SA
+gcloud run jobs add-iam-policy-binding gita-daily --project=$PROJECT --region=$REGION --member=serviceAccount:$SA --role=roles/run.invoker
+```
+
+To pause the lessons: `gcloud scheduler jobs pause gita-daily-7am --location=$REGION`.
+
+## Where things are kept
+
+| What | Where |
+|---|---|
+| Position | `gs://$BUCKET/state.json` |
+| What was sent each day | `gs://$BUCKET/lessons/<date>.json`, written once |
+| Canon, transcripts, embeddings | `gs://$BUCKET/canon/`, `segments/`, `embeddings/` |

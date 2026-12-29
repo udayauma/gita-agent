@@ -755,6 +755,32 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-28 · The daily job, and the fake that hid a bug
+
+- **Observation.** The job that sends a lesson was written with its
+  storage behind a small interface: a folder for tests, a bucket in
+  production. All the unit tests passed against the folder. The first
+  test that used the folder the way the bucket is used (list everything
+  under the key `canon/canon.json`) returned nothing, because the folder
+  version treated a prefix as a directory and the bucket treats it as
+  text.
+- **Lesson.** A fake is a second implementation, and it can disagree
+  with the real thing in exactly the places the tests do not look. Test
+  the fake against the real service's rules, not only the code against
+  the fake.
+- **Lesson.** The order of the last three steps is the whole design:
+  send, then record, then advance. A failure before the send changes
+  nothing and tells the operator. A failure after it must never cause a
+  second send, so the record is written create-if-absent and every run
+  starts by repairing the position from the records.
+- **Lesson.** A dry run that goes all the way to "would send this" from
+  the production bucket, and writes nothing, is the cheapest rehearsal
+  there is. It took sixteen seconds and proved the fetch, the
+  composition and the rendering before any password existed.
+- **Evidence.** `gita/deliver/`, `deploy/README.md`.
+
+---
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
