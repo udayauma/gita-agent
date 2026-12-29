@@ -184,9 +184,9 @@ def test_lesson_preview_prints_a_lesson_and_writes_nothing(
         == 0
     )
     out = capsys.readouterr().out
-    assert "WHERE WE ARE" in out
+    assert "Where we are" in out
     assert "Invented translation of 2.47" in out
-    assert "FROM CHAGANTI GARU" in out
+    assert "From Chaganti garu" in out
     assert "He says an invented thing." in out
     assert f"watch?v={FIRST_VIDEO}&t=120s" in out
     assert files_under(preview_workspace) == before
@@ -284,7 +284,7 @@ def test_lesson_talk_prints_his_passage_then_the_verse_and_writes_nothing(
     assert run_cli(workspace, pack, "lesson", "talk", "1") == 0
     out = capsys.readouterr().out
     assert "Lesson 1 of 1." in out
-    assert out.index("FROM CHAGANTI GARU") < out.index("THE VERSE HE REFERS TO")
+    assert out.index("From Chaganti garu") < out.index("The verse he refers to")
     assert "Bhagavad Gita 2.47" in out
     assert files_under(workspace) | files_under(pack) == before
 
@@ -314,7 +314,7 @@ def test_lesson_talk_refuses_a_lesson_whose_clips_are_not_all_stored(
     assert run_cli(workspace, pack, "lesson", "talk", "1") == 2
     out = capsys.readouterr().out
     assert "lesson 1: 1 of its clips are not transcribed yet" in out
-    assert "FROM CHAGANTI GARU" not in out
+    assert "From Chaganti garu" not in out
     assert FakeGenerator.calls == before
 
 
@@ -364,7 +364,7 @@ def test_deliver_sends_once_records_and_advances(
     (message,) = SentMail.messages
     assert message["to"] == "learner@example.com"
     assert message["subject"] == "Gita lesson 1: 2.47"
-    assert "FROM CHAGANTI GARU" in message["text"]
+    assert "From Chaganti garu" in message["text"]
     assert "<h2" in message["html"]
     assert (store / "lessons" / "2026-12-29.json").exists()
     assert '"next_lesson_no":2' in (store / "state.json").read_text()
@@ -386,7 +386,7 @@ def test_deliver_dry_run_prints_the_lesson_and_touches_nothing(
     assert deliver(workspace, pack, store, "--dry-run", "--date", "2026-12-29") == 0
     out = capsys.readouterr().out
     assert "dry_run, lesson 1" in out
-    assert "FROM CHAGANTI GARU" in out
+    assert "From Chaganti garu" in out
     assert SentMail.messages == []
     assert not store.exists()
 

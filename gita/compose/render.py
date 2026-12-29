@@ -1,17 +1,45 @@
 """Render a lesson record as plain text and as a simple HTML email.
 
-Labels and fixed lines are from docs/content_spec.md section 7.5. The two generated
-sections carry the marker that tells the reader the model wrote them (M-8); the verse
-and the teacher's passage carry none, because they are sources.
+A lesson is laid out as the three steps of Vedantic learning (docs/mvp_spec.md section 2):
+Shravanam, listening to the teacher and the verse; Mananam, turning it over with a
+question; Nididhyasanam, sitting quietly with it. The two generated parts carry the
+marker that tells the reader the model wrote them (M-8); the verse, the teacher's
+passage and the fixed closing line carry none.
 """
 
 import html
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from gita.canon.chapters import CHAPTERS
 from gita.models import LessonRecord
 
 GENERATED_MARKER = "(written for this lesson)"
+SHRAVANAM = "Shravanam (Listening)"
+MANANAM = "Mananam (Reflection)"
+NIDIDHYASANAM = "Nididhyasanam (Contemplation)"
+# The same every day and not written by the model, so it carries no marker.
+CONTEMPLATION_LINE = "Sit quietly for a few minutes with what stayed with you from today's lesson."
+LISTEN = "Listen: "
+
+
+@dataclass(frozen=True)
+class Part:
+    """A labelled piece inside a section; the label is empty when the heading says enough."""
+
+    label: str
+    lines: list[str]
+
+
+@dataclass(frozen=True)
+class Section:
+    """One heading of the lesson. An empty heading is the footer."""
+
+    heading: str
+    parts: list[Part]
+    link: str = ""
+
+
 CANON_SOURCE = "gita/gita"
 
 
@@ -108,10 +136,7 @@ def _footer(record: LessonRecord, teacher_name: str, video_titles: Mapping[str, 
         )
     if record.teacher is not None:
         title = video_titles.get(record.teacher.video_id, record.teacher.video_id)
-        footer.append(
-            f'Passage: {teacher_name}, "{title}", from {mmss(record.teacher.start_s)}. '
-            f"Listen: {record.teacher.link}"
-        )
+        footer.append(f'Passage: {teacher_name}, "{title}", from {mmss(record.teacher.start_s)}.')
     return footer
 
 
@@ -121,32 +146,37 @@ def _sections(
     teacher_name: str,
     video_titles: Mapping[str, str],
     total_lessons: int | None = None,
-) -> list[tuple[str, list[str]]]:
-    sections: list[tuple[str, list[str]]]
+) -> list[Section]:
+    meaning = Part(f"What it means {GENERATED_MARKER}", [record.what_it_means])
+    listening: list[Part]
     if record.verse_source == "subject":
         # Verse-led: the verse first, then what he says about it if anything.
-        sections = [
-            ("Where we are", [where_we_are(record)]),
-            ("The verse", _verse_lines(record, numbered=False)),
-            (f"What it means {GENERATED_MARKER}", [record.what_it_means]),
+        position = where_we_are(record)
+        his_words = (
+            canon_only_line(honorific) if record.teacher is None else record.teacher.paraphrase
+        )
+        listening = [
+            Part("The verse", _verse_lines(record, numbered=False)),
+            meaning,
+            Part(f"From {honorific}", [his_words]),
         ]
-        if record.teacher is None:
-            sections.append((f"From {honorific}", [canon_only_line(honorific)]))
-        else:
-            sections.append((f"From {honorific}", [record.teacher.paraphrase]))
     else:
         # Talk-led: his passage first, then the verse if one is shown (mvp_spec 6.7).
         assert record.teacher is not None
-        sections = [
-            ("Where we are", [where_in_the_talk(record, video_titles, total_lessons)]),
-            (f"From {honorific}", [record.teacher.paraphrase]),
-        ]
+        position = where_in_the_talk(record, video_titles, total_lessons)
+        listening = [Part(f"From {honorific}", [record.teacher.paraphrase])]
         if record.verses:
-            sections.append((verse_label(record), _verse_lines(record, numbered=True)))
-            sections.append((f"What it means {GENERATED_MARKER}", [record.what_it_means]))
-    sections.append((f"A question to carry {GENERATED_MARKER}", [record.question]))
-    sections.append(("", _footer(record, teacher_name, video_titles)))
-    return sections
+            listening.append(Part(verse_label(record), _verse_lines(record, numbered=True)))
+            listening.append(meaning)
+    # The link opens the video where the stretch begins, so it leads the listening.
+    link = record.teacher.link if record.teacher is not None else ""
+    return [
+        Section("Where we are", [Part("", [position])]),
+        Section(SHRAVANAM, listening, link=link),
+        Section(MANANAM, [Part(f"A question {GENERATED_MARKER}", [record.question])]),
+        Section(NIDIDHYASANAM, [Part("", [CONTEMPLATION_LINE])]),
+        Section("", [Part("", _footer(record, teacher_name, video_titles))]),
+    ]
 
 
 def render_text(
@@ -158,10 +188,27 @@ def render_text(
     total_lessons: int | None = None,
 ) -> str:
     blocks: list[str] = []
-    for label, lines in _sections(record, honorific, teacher_name, video_titles, total_lessons):
-        body = "\n\n".join(lines)
-        blocks.append(f"{label.upper()}\n\n{body}" if label else "-" * 40 + f"\n{body}")
+    for section in _sections(record, honorific, teacher_name, video_titles, total_lessons):
+        pieces: list[str] = []
+        if section.link:
+            pieces.append(f"{LISTEN}{section.link}")
+        for part in section.parts:
+            body = "\n\n".join(part.lines)
+            pieces.append(f"{part.label}\n\n{body}" if part.label else body)
+        if section.heading:
+            underline = "=" * len(section.heading)
+            blocks.append("\n\n".join([f"{section.heading}\n{underline}", *pieces]))
+        else:
+            blocks.append("\n".join(["-" * 40, "\n\n".join(pieces)]))
     return "\n\n\n".join(blocks) + "\n"
+
+
+# Titles are bold and in ordinary case; the owner found capitals distracting (2026-12-29).
+HEADING_STYLE = (
+    "font-size:19px;font-weight:bold;color:#222;"
+    "border-bottom:1px solid #ddd;padding-bottom:.3em;margin:2.2em 0 .8em"
+)
+LABEL_STYLE = "font-size:15px;font-weight:bold;color:#555;margin:1.5em 0 .4em"
 
 
 def render_html(
@@ -176,27 +223,24 @@ def render_html(
         '<div style="max-width:36em;margin:0 auto;font-family:Georgia,serif;'
         'font-size:17px;line-height:1.55;color:#222">'
     ]
-    for label, lines in _sections(record, honorific, teacher_name, video_titles, total_lessons):
-        if label:
-            parts.append(
-                '<h2 style="font-size:13px;letter-spacing:.06em;text-transform:uppercase;'
-                f'color:#777;margin:2em 0 .6em">{html.escape(label)}</h2>'
-            )
-            for line in lines:
-                parts.append(f"<p>{html.escape(line).replace(chr(10), '<br>')}</p>")
-        else:
+    for section in _sections(record, honorific, teacher_name, video_titles, total_lessons):
+        if not section.heading:
             parts.append('<hr style="border:0;border-top:1px solid #ccc;margin:2em 0 1em">')
-            for line in lines:
-                parts.append(
-                    f'<p style="font-size:13px;color:#666">{_linkify(html.escape(line))}</p>'
-                )
+            for part in section.parts:
+                for line in part.lines:
+                    parts.append(f'<p style="font-size:13px;color:#666">{html.escape(line)}</p>')
+            continue
+        parts.append(f'<h2 style="{HEADING_STYLE}">{html.escape(section.heading)}</h2>')
+        if section.link:
+            assert record.teacher is not None
+            parts.append(
+                f'<p><a href="{html.escape(section.link)}">Listen to this stretch of the talk, '
+                f"from {mmss(record.teacher.start_s)}</a></p>"
+            )
+        for part in section.parts:
+            if part.label:
+                parts.append(f'<h3 style="{LABEL_STYLE}">{html.escape(part.label)}</h3>')
+            for line in part.lines:
+                parts.append(f"<p>{html.escape(line).replace(chr(10), '<br>')}</p>")
     parts.append("</div>")
     return "\n".join(parts)
-
-
-def _linkify(escaped: str) -> str:
-    marker = "Listen: "
-    if marker not in escaped:
-        return escaped
-    before, url = escaped.split(marker, 1)
-    return f'{before}{marker}<a href="{url}">{url}</a>'

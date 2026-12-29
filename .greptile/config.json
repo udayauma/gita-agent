@@ -30,7 +30,7 @@
     },
     {
       "id": "fidelity-verse-and-teacher",
-      "rule": "The verse fields of a lesson (Sanskrit, transliteration, translation) must be copied from the canon snapshot and must never pass through a model call (M-5). Teacher content must come from stored segments and cite a segment ID, video ID and timestamp that exist in the store; with no qualifying segment the lesson is canon-only and says so (M-6, M-7). Only 'What it means' and 'A question to carry' are generated, are labelled, and pass validation before send (M-8). Any code path that breaks one of these is a high finding.",
+      "rule": "The verse fields of a lesson (Sanskrit, transliteration, translation) must be copied from the canon snapshot and must never pass through a model call (M-5). Teacher content must come from stored segments and cite a segment ID, video ID and timestamp that exist in the store; with no qualifying segment the lesson is canon-only and says so (M-6, M-7). Only 'What it means' and the question under Mananam are generated, are labelled, and pass validation before send (M-8). Any code path that breaks one of these is a high finding.",
       "severity": "high",
       "scope": [
         "gita/**"
