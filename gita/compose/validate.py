@@ -27,7 +27,8 @@ QUOTATION_MARKS = '"\u201c\u201d\u201e\u00ab\u00bb'
 
 MEANING_SENTENCES = (2, 4)
 MEANING_MAX_WORDS = 110
-QUESTION_MAX_WORDS = 40
+# The question is carried through a day, so it is kept short enough to remember.
+QUESTION_MAX_WORDS = 25
 PARAPHRASE_WORDS = (80, 220)
 # A talk-led lesson condenses two to four clips, so it may run longer.
 STRETCH_WORDS = (110, 330)
