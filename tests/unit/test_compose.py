@@ -96,7 +96,7 @@ class TestValidate:
             ("", "the question is empty"),
             ("Notice your duty today.", "not a single question"),
             ("What is duty? What is action?", "not a single question"),
-            ("What " + "word " * 45 + "is it?", "over 40 words"),
+            ("What " + "word " * 30 + "is it?", "over 25 words"),
             ("What will awaken in you?", "banned words: awaken"),
             ('What does "act" ask?', "contains quotation marks"),
         ],

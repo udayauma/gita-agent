@@ -781,6 +781,30 @@ tell someone else. **Evidence** points at the commit, doc, or moment.
 
 ---
 
+## 2026-12-28 · The owner rewrote one question, and that became the prompt
+
+- **Observation.** The owner read a sample lesson and liked it, except
+  for the closing question: "What difference does it make to view a
+  difficult struggle as a place where righteousness must be upheld?"
+  Every mechanical check had passed it. In explaining the lesson back
+  to her, the agent had paraphrased the same question in plainer words,
+  and she pointed at the paraphrase: that is how it should read.
+- **Lesson.** Validation can say a question is one sentence, short
+  enough and free of banned words. It cannot say whether a person can
+  hold it in her head on the way to work. Only the reader can, and one
+  specific reaction to one real example is worth more than a page of
+  style rules written in advance.
+- **Lesson.** Her preferred wording went into the prompt as a
+  before-and-after pair, with the reason (the question is the part she
+  carries with her) and a note not to copy the example's shape. Across
+  seven real lessons the questions came back shorter and plainer. The
+  prompt got a new version number, so every lesson records which
+  wording produced it.
+- **Evidence.** `packs/chaganti-gita-telugu/prompts/compose_v2.txt`,
+  `question_v2.txt`.
+
+---
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
