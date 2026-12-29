@@ -255,6 +255,66 @@ unchanged.
 passage if one matches) remains in the code and its tests, unused by the
 daily job. It is the basis for a later "read the Gita in order" track.
 
+### 6.8 Evaluation
+
+Decided by the owner on 2026-12-29: an evaluation framework exists before
+the daily email goes live.
+
+**Models are pinned and generally available.** Every model is named
+explicitly in the pack; nothing moves to a newer model by itself. Only
+models whose launch stage is GA are used. The model and prompt version
+are recorded on every transcript passage and every lesson (M-9).
+
+**Knowing that a model is new.** The model catalogue reports a name and
+a launch stage and nothing else: no release date, no ranking, no price.
+"The latest model" therefore cannot be read from it. A copy of the list
+is kept, and a daily check compares it with a fresh one. A model that is
+newly listed and GA, or newly promoted to GA, is a candidate; the owner
+is told. A model the project depends on that disappears or leaves GA is
+a warning. Whether a candidate is better is decided by the suites below
+and by the owner, never by the check.
+
+**The suites.**
+
+| Suite | Question it answers | Scored by | Needs from the owner |
+|---|---|---|---|
+| Faithfulness | Is every statement in his condensed passage in the source clips? | A judge model, sentence by sentence | Nothing to start; ratings later to calibrate the judge |
+| Transcription | Are the Telugu and the English what he said? | Comparison with corrected reference clips | About ten clips corrected once (the owner or her father) |
+| Grouping | Is each lesson one complete thought? | Comparison with boundaries the owner marks | Boundaries marked on two talks |
+| Questions | Is the question plain and worth carrying? | A judge model calibrated on the owner's ratings | About thirty questions rated |
+
+A judge is a scorer: a model, different from the one that wrote the
+text, that grades it against a rubric. It has blind spots and is noisy
+on borderline cases, so it is tested with planted errors, calibrated
+against the owner's own ratings, and its "partly" verdicts count half
+and do not raise an alarm by themselves.
+
+**When evaluation runs.**
+
+| Trigger | What runs | Result |
+|---|---|---|
+| Every lesson sent | The faithfulness check on that lesson | Stored with the lesson; an unsupported sentence emails the owner |
+| A change to a prompt, a model name or composition code | The full set, before the change merges | The scores go in the pull request |
+| A new GA model is discovered | The full set on the candidate beside the current model, with cost | A report to the owner; nothing switches without her decision |
+| Monthly | The full set on the current model | Compared with the baseline |
+
+**Drift.** Each suite has a baseline run. A later run is drift when its
+score falls below the baseline by more than the pack's tolerance, or
+when it contains an unsupported sentence the baseline did not. Drift
+emails the owner with the scores and the flagged cases.
+
+**Re-transcribing.** The transcripts are redone with a newer model only
+when the transcription suite shows a clear improvement and the owner
+agrees after checking a sample, because it costs money and changes what
+lessons are built from. The window plan is unchanged, so passages keep
+their identifiers and the lesson sequence stays valid; lessons already
+sent are never altered (M-10) and keep the transcript version they were
+made from.
+
+**Where results live.** Reports, the baseline and the saved model list
+are in the private bucket under `evals/`. A report may quote single
+sentences the judge flagged; it holds no other transcript text.
+
 ## 7. Requirements
 
 Each cites the September requirement it carries. A requirement not listed
@@ -276,6 +336,8 @@ here is not in the MVP.
 | M-12 | `gita explain <date>` prints a lesson's sources: the Telugu passage, its English, the segment IDs and timestamps. | P0-26 |
 | M-13 | No transcript text exists anywhere in the git repository. | new |
 | M-14 | A verse the system chose by similarity is labelled as such and never presented as one the teacher cited. | new (owner, 2026-12-28) |
+| M-15 | Models are named explicitly and are generally available; a change of model or prompt is evaluated before it is adopted, and never happens by itself. | new (owner, 2026-12-29) |
+| M-16 | The owner is told by email when evaluation shows drift, when a sent lesson contains an unsupported sentence, and when the available models change. | new (owner, 2026-12-29) |
 
 ## 8. Infrastructure: what exists and what is needed
 
@@ -459,6 +521,7 @@ Decided by the owner on 2026-12-27:
 | Q3 | Delivery time? | 07:00 America/New_York. |
 | Q4 | One verse per lesson, or grouped by idea? | Grouped where the model proposes that verses form one thought; short lessons as a guide, no hard limit; tuned from the owner's feedback on real lessons (§6.4). |
 | Q7 | Language? | Python for the MVP; Rust discussed separately later (§6.5). |
+| Q9 | Evaluation before going live? (2026-12-29) | Yes: pinned GA models, a daily model-list check, four suites, runs on the triggers in §6.8, drift emailed to the owner. |
 | Q8 | What is a lesson built around? (2026-12-28) | His talks, in order, two or three clips to a lesson; the verses he refers to from the canon; a system-chosen verse only when close in meaning; otherwise none (§6.7). |
 
 Set by recommendation, to be revisited if the owner prefers otherwise:
