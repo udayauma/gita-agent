@@ -28,7 +28,8 @@ class SuiteReport(Record):
     suite: str = Field(min_length=1)
     run_on: date
     # When the run finished; part of the report's key so that no run replaces another.
-    run_at: datetime
+    # Absent only on reports saved before this field existed, which must still be readable.
+    run_at: datetime | None = None
     writer_model: str = Field(min_length=1)
     judge_model: str = Field(min_length=1)
     prompt_version: str = Field(min_length=1)
@@ -42,7 +43,11 @@ class SuiteReport(Record):
 
     @property
     def key(self) -> str:
-        stamp = self.run_at.strftime("%Y-%m-%dT%H%M%S")
+        stamp = (
+            self.run_at.strftime("%Y-%m-%dT%H%M%S")
+            if self.run_at is not None
+            else self.run_on.isoformat()
+        )
         return f"{REPORTS_PREFIX}{self.suite}/{stamp}-{self.writer_model}.json"
 
 

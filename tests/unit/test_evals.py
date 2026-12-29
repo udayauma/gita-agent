@@ -355,6 +355,20 @@ class TestReports:
         assert save_report(objects, morning) != save_report(objects, evening)
         assert len(objects.list("evals/reports/faithfulness/")) == 2
 
+    def test_a_report_saved_before_run_times_existed_can_still_be_read(
+        self, tmp_path: Path
+    ) -> None:
+        objects = LocalObjectStore(tmp_path)
+        older = report(lesson_result(1, "supported")).model_dump(mode="json")
+        del older["run_at"]
+        objects.write("evals/baseline/faithfulness.json", json.dumps(older).encode())
+        baseline = read_baseline(objects, "faithfulness")
+        assert baseline is not None and baseline.run_at is None
+        assert baseline.key == "evals/reports/faithfulness/2026-12-29-writer-a.json"
+        now = report(lesson_result(1, "supported"))
+        assert not_comparable(now, baseline) == ""
+        assert not compare_with_baseline(now, baseline, tolerance=0.05).alarming
+
     def test_only_like_is_compared_with_like(self) -> None:
         base = report(lesson_result(1, "supported"), lesson_result(2, "supported"))
         assert (

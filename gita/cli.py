@@ -499,6 +499,13 @@ def _eval_faithfulness(args: argparse.Namespace) -> int:
             "eval: --set-baseline needs somewhere to save it: --bucket, GITA_BUCKET or --store-dir"
         )
         return 2
+    # The baseline is read before any model is called, so one that cannot be read stops
+    # the run before it costs anything.
+    try:
+        baseline = read_baseline(objects, "faithfulness") if objects is not None else None
+    except ValueError as error:
+        print(f"eval: the stored baseline cannot be read ({type(error).__name__})")
+        return 1
     setup = TalkSetup(args.pack_dir, args.data_dir, manifest, project, writer_model=writer)
     numbers = args.lessons or list(settings.faithfulness_lessons)
     if any(not 1 <= n <= len(setup.sequence.lessons) for n in numbers):
@@ -545,7 +552,6 @@ def _eval_faithfulness(args: argparse.Namespace) -> int:
         judge_prompt_version=settings.judge_prompt_version,
         skipped=tuple(skipped),
     )
-    baseline = read_baseline(objects, report.suite) if objects is not None else None
     drift = None
     mismatch = ""
     if baseline is not None:

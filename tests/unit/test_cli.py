@@ -732,3 +732,16 @@ def test_eval_does_not_compare_with_a_baseline_from_a_different_judge(
     assert "not compared with the baseline (the baseline's judge was gemini-4-neon" in out
     assert "DRIFT" not in out
     assert SentMail.messages == []
+
+
+def test_eval_stops_before_any_model_call_when_the_baseline_cannot_be_read(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    (store / "evals" / "baseline").mkdir(parents=True)
+    (store / "evals" / "baseline" / "faithfulness.json").write_text('{"suite": "faithfulness"}')
+    capsys.readouterr()
+    before = FakeGenerator.calls
+    assert run_eval(workspace, pack, store) == 1
+    assert "the stored baseline cannot be read" in capsys.readouterr().out
+    assert FakeGenerator.calls == before
