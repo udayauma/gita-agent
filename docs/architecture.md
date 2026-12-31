@@ -143,6 +143,7 @@ Mananam (Reflection) and Nididhyasanam (Contemplation).
 | One email a day | The lesson, as plain text and as a formatted message |
 | The welcome | One email, sent once, explaining where the Gita comes from and how a lesson is laid out |
 | One lesson record a day | What was sent, and which clips, verses, model and prompt version produced it. Written once and never changed. |
+| A lesson's sources, on request | `gita explain <date>` reads that day's lesson record and prints where it came from: each clip's ID, times, link, Telugu and English, then what was sent. It reads only; it calls no model and writes nothing. |
 | The position | A lesson number from 1 to 181, moved forward after each send |
 
 ## 7. Models
