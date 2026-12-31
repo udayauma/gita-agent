@@ -54,7 +54,7 @@ flowchart TD
 |---|---|---|
 | Transcribe and translate | `gita ingest` | Cuts each talk into two-minute windows with a short overlap and has the transcription model write the Telugu and its English translation. Costs money; a window already done is never paid for twice. |
 | Build the canon | `gita canon build` | Downloads the pinned public dataset and stores the verses unchanged. |
-| Group clips into lessons | `gita sequence draft` | A model reads a whole talk and divides it into runs of consecutive clips, usually two or three, never more than four. Code checks that every clip is placed exactly once and in order. |
+| Group clips into lessons | `gita sequence draft` | A model reads each talk in batches of at most fifteen clips and divides each batch into runs of consecutive clips, usually two or three, never more than four. A lesson therefore cannot span the join between two batches. Code checks that every clip is placed exactly once and in order. |
 | Embed clips and verses | `gita embed` | Turns each clip and verse into numbers so that a verse close in meaning to a stretch of talk can be found when he names none. |
 
 The lesson sequence is kept in the repository with the pack
@@ -69,7 +69,7 @@ flowchart TD
     pick["Pick today's lesson<br/>next in the sequence"]:::step
     compose["Compose<br/>writer model drafts the lesson"]:::step
     check["Check<br/>fixed rules, then the judge"]:::step
-    send["Send the email<br/>once a day, never twice"]:::step
+    send["Send the email<br/>one lesson a day"]:::step
     record["Record and advance<br/>position moves to the next lesson"]:::step
 
     bucket[("Private bucket<br/>position, clips, canon")]:::store
@@ -103,7 +103,7 @@ steps:
    thought it does not confirm is rewritten, and if it is never confirmed
    the question is sent without it.
 4. **Send.** One email through Gmail, from an account made only for
-   sending lessons. A lesson already sent today is not sent again.
+   sending lessons. A run that finds a lesson record for today stops without sending. The one gap: if the email goes out but its record cannot be saved, a second run that day could send it again, so the job emails the operator not to rerun it (`mvp_spec.md` §6.3).
 5. **Record and advance.** Write the lesson record, then move the position
    forward.
 
