@@ -565,3 +565,16 @@ only by the owner's explicit decision. When the MVP has run cleanly and a
 second learner is wanted, this document is closed with a dated note and
 work resumes from the September specs, carrying forward whatever the MVP
 taught.
+
+## 12. Backlog
+
+Ideas the owner wants to revisit. Nothing here is a requirement, and none
+of it is built until it moves into §7 by the owner's decision. Each entry
+says where it came from, so that it can be picked up without the
+conversation that produced it.
+
+| # | Idea | Why it is not in the MVP yet | Revisit |
+|---|---|---|---|
+| B1 | **Lessons grouped by theme.** A lesson that gathers clips on one subject from different places in a talk, or from different talks. (2026-12-30, from marking lesson boundaries: he returns to the forms of the divine several clips after first raising them.) | A lesson is one continuous stretch (§6.7), so that one link plays it through and every connection between its sentences is his, not ours. A lighter first step is a line in a later lesson pointing back to the earlier one on the same subject. | While the first lessons are being reviewed |
+| B2 | **Feedback from reviewers.** People who know the subject read the first lessons and say what is wrong or thin. To decide: how lessons reach them; how they answer (a reply to the lesson email, voice notes, fixed questions); where the feedback is kept so that it changes prompts and feeds the evaluation suites (§6.8). (2026-12-30.) | Reviewers and the review edition are deferred (§5); the September design is the starting point. Sending lessons to anyone but the owner is outward-facing and needs her go-ahead (§9.4). | Before anyone but the owner receives a lesson |
+| B3 | **Clips that teach but do not earn a lesson.** Today the grouping must place every clip in a lesson unless it holds no teaching at all (§6.7). An aside or a passing illustration has to join a neighbour or become a thin lesson. (2026-12-30, same exercise.) | Not yet known how often it happens. | After the owner has marked boundaries on both labelled talks |
