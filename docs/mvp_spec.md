@@ -650,3 +650,40 @@ conversation that produced it.
 | B1 | **Lessons grouped by theme.** A lesson that gathers clips on one subject from different places in a talk, or from different talks. (2026-12-30, from marking lesson boundaries: he returns to the forms of the divine several clips after first raising them.) | A lesson is one continuous stretch (§6.7), so that one link plays it through and every connection between its sentences is his, not ours. A lighter first step is a line in a later lesson pointing back to the earlier one on the same subject. | While the first lessons are being reviewed |
 | B2 | **Feedback from reviewers.** Taken up on 2026-12-31 as M-19 and M-20: reviewers are registered privately and reply by email. Still open: voice notes; fixed questions that can be counted; feeding what reviewers say into the evaluation suites (§6.8). | The first version is plain written replies, so that the owner's sister can start. | After a few weeks of replies |
 | B3 | **Clips that teach but do not earn a lesson.** Today the grouping must place every clip in a lesson unless it holds no teaching at all (§6.7). An aside or a passing illustration has to join a neighbour or become a thin lesson. (2026-12-30, same exercise.) | Not yet known how often it happens. | After the owner has marked boundaries on both labelled talks |
+
+## 13. After the MVP: the agent
+
+Decided by the owner on 2026-12-31, the day the MVP went live. The daily
+email stays exactly as this document describes it. Beside it, the service
+gains a way to talk: a conversational agent, with a native iPhone app as
+its first front end. The design is `docs/agent_design.md`; its section 2
+lists her decisions with her words. In short:
+
+- Built on the latest generally available ADK, pinned (M-15 applies to it
+  as to models).
+- The iPhone app first. A connector inside the Claude app is a stretch
+  goal. Android is set aside.
+- The owner alone at first.
+- Short sittings; voice and typing; the agent may speak first; English.
+- Reflections are private to the person and shared with no one.
+
+**What this changes here.** The MVP has one job and no web service (§4).
+The agent adds one always-on service that the app calls. That is a new
+component, not a change to the job.
+
+**What does not change.** Every promise in §7 that concerns his words and
+the verses holds in conversation as it does in a lesson: verses are
+copied from the canon and never pass through a model (M-5); his words
+come only from stored clips, with a link to the moment (M-6, M-7);
+anything written for the answer is labelled, and anything presented as
+his point is confirmed by the judge before it is shown (M-8, M-18); no
+transcript text, and now no reflection, enters the repository or the logs
+(M-13).
+
+**What still needs the owner's yes** (§9.4): the first deployment of the
+service, its service account and secrets; anyone but her using it; and
+the choices listed as open in `docs/agent_design.md` section 19.
+
+Requirements for the agent are numbered A-n and are added to
+`docs/agent_design.md` as each part is built, so that this document
+remains the specification of the daily lesson.
