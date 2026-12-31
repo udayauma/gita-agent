@@ -433,6 +433,41 @@ def test_deliver_resend_sends_a_lesson_again_and_changes_nothing(
     assert "there is no lesson 99" in capsys.readouterr().out
 
 
+def test_deliver_resend_of_a_stretch_with_no_teaching_sends_nothing(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+    monkeypatch.setattr(cli.TalkSetup, "compose", lambda self, number, day: None)
+    assert deliver(workspace, pack, store, "--resend", "1") == 0
+    assert "holds no teaching" in capsys.readouterr().out
+    assert SentMail.messages == []
+    assert not store.exists()
+
+
+@pytest.mark.parametrize("stage", ["compose", "send"])
+def test_deliver_resend_that_fails_reports_it_and_saves_nothing(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    stage: str,
+) -> None:
+    workspace, pack, store = deliver_workspace
+
+    def fail(*args: object, **kwargs: object) -> str:
+        raise RuntimeError("it broke")
+
+    if stage == "compose":
+        monkeypatch.setattr(cli.TalkSetup, "compose", fail)
+    else:
+        monkeypatch.setattr(SentMail, "send", fail)
+    assert deliver(workspace, pack, store, "--resend", "1") == 1
+    assert "sending lesson 1 again FAILED (RuntimeError: it broke)" in capsys.readouterr().out
+    assert SentMail.messages == []
+    assert not store.exists()
+
+
 def test_a_system_chosen_verse_is_off_unless_the_pack_turns_it_on(
     deliver_workspace: tuple[Path, Path, Path],
 ) -> None:
