@@ -1,0 +1,183 @@
+# Gita Agent: Architecture
+
+A picture of what has been built: what goes in, what comes out, and what a
+model writes. This document describes; it does not decide. The requirements
+and the reasons behind them are in [`mvp_spec.md`](mvp_spec.md), and where
+the two disagree the spec is right and this file is out of date.
+
+**Status on 2026-12-30.** The preparation pipeline has been run in full.
+The daily job is built and tested but not deployed: there is no scheduler
+yet and no email has been sent.
+
+## 1. Two halves
+
+The service has two halves.
+
+1. **Preparation**, run once from the operator's machine. Everything
+   expensive happens here: transcribing the talks, building the canon of
+   verses, grouping clips into lessons.
+2. **The daily job**, which only reads what preparation produced and turns
+   the next lesson into one email.
+
+In both diagrams, grey is something outside the service, purple is a step
+the code performs, and green is stored data.
+
+## 2. Preparation (run once)
+
+```mermaid
+flowchart TD
+    talks["His talks on YouTube<br/>17 videos, 17.5 hours"]:::outside
+    dataset["Public Gita dataset<br/>pinned version, Sivananda translation"]:::outside
+
+    transcribe["Transcribe and translate<br/>two-minute clips, Telugu to English"]:::step
+    canon["Build the canon<br/>701 verses, copied exactly"]:::step
+    group["Group clips into lessons<br/>one complete thought each"]:::step
+    embed["Embed clips and verses<br/>for matching by meaning"]:::step
+
+    sequence[("Lesson sequence<br/>181 lessons, in his order")]:::store
+    bucket[("Private bucket<br/>534 clips, canon, embeddings")]:::store
+
+    talks --> transcribe
+    dataset --> canon
+    transcribe --> group
+    transcribe --> embed
+    canon --> embed
+    group --> sequence
+    embed --> bucket
+
+    classDef outside fill:#EFEFEF,stroke:#5E5E5E,color:#2C2C2C
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#26215C
+    classDef store fill:#E1F5EE,stroke:#0F6E56,color:#04342C
+```
+
+| Step | Command | What it does |
+|---|---|---|
+| Transcribe and translate | `gita ingest` | Cuts each talk into two-minute windows with a short overlap and has the transcription model write the Telugu and its English translation. Costs money; a window already done is never paid for twice. |
+| Build the canon | `gita canon build` | Downloads the pinned public dataset and stores the verses unchanged. |
+| Group clips into lessons | `gita sequence draft` | A model reads each talk in batches of at most fifteen clips and divides each batch into runs of consecutive clips, usually two or three, never more than four. A lesson therefore cannot span the join between two batches. Code checks that every clip is placed exactly once and in order. |
+| Embed clips and verses | `gita embed` | Turns each clip and verse into numbers so that a verse close in meaning to a stretch of talk can be found when he names none. |
+
+The lesson sequence is kept in the repository with the pack
+(`packs/chaganti-gita-telugu/talk_sequence.json`). It holds clip
+identifiers and short editor's notes, never transcript text.
+
+## 3. The daily job
+
+```mermaid
+flowchart TD
+    scheduler["Scheduler<br/>7:00 AM Eastern, daily"]:::outside
+    pick["Pick today's lesson<br/>next in the sequence"]:::step
+    compose["Compose<br/>writer model drafts the lesson"]:::step
+    check["Check<br/>fixed rules, then the judge"]:::step
+    send["Send the email<br/>one lesson a day"]:::step
+    record["Record and advance<br/>position moves to the next lesson"]:::step
+
+    bucket[("Private bucket<br/>position, clips, canon")]:::store
+    judge["Judge model<br/>confirms the thought"]:::outside
+    inbox["The learner's inbox<br/>one lesson email"]:::outside
+    lesson[("Lesson record<br/>written once, per day")]:::store
+
+    scheduler --> pick --> compose --> check --> send --> record
+    bucket --> pick
+    bucket --> compose
+    judge --> check
+    send --> inbox
+    record --> lesson
+
+    classDef outside fill:#EFEFEF,stroke:#5E5E5E,color:#2C2C2C
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#26215C
+    classDef store fill:#E1F5EE,stroke:#0F6E56,color:#04342C
+```
+
+The job is one command, `gita deliver`, packaged as a Cloud Run Job. Its
+steps:
+
+1. **Pick.** Read the learner's position (a lesson number) and take that
+   lesson's clips from the sequence.
+2. **Compose.** The writer model condenses his clips and writes the parts
+   listed in section 5. The verses he names are looked up in the canon; if
+   he names none, the closest verse by meaning is used when it is close
+   enough, and otherwise no verse is shown.
+3. **Check.** Fixed rules in code reject a draft that breaks the lesson's
+   shape. The judge model then reads the thought against his words; a
+   thought it does not confirm is rewritten, and if it is never confirmed
+   the question is sent without it.
+4. **Send.** One email through Gmail, from an account made only for
+   sending lessons. A run that finds a lesson record for today stops without sending. The one gap: if the email goes out but its record cannot be saved, a second run that day could send it again, so the job emails the operator not to rerun it (`mvp_spec.md` §6.3).
+5. **Record and advance.** Write the lesson record, then move the position
+   forward.
+
+If a stretch of talk holds no teaching (an invocation, closing
+formalities), the job steps past it to the next lesson and does not pad
+one out.
+
+## 4. Inputs
+
+| Input | What it is | Where it lives |
+|---|---|---|
+| His talks | 17 YouTube videos in three series, transcribed as 534 two-minute clips | Private bucket; never in this repository |
+| The verses | A public Gita dataset at a pinned version, with the Sivananda translation | Private bucket; rebuilt from the pin |
+| The owner's decisions | Prompts, the lesson's shape, the pinned model names | This repository, under `packs/` |
+
+## 5. What a model writes, and what is copied
+
+| Part of the lesson | Where it comes from |
+|---|---|
+| "From Chaganti garu" | A model condenses his clips for that lesson, and only those clips |
+| The verse | Copied exactly from the canon; never generated |
+| "What it means" | Written by a model, and labelled as written for this lesson |
+| The thought and the question | Written by a model; the thought is shown only if the judge confirms it |
+| The closing contemplation line | Fixed text, the same every day |
+| The link to the talk | Computed from the start time of the lesson's first clip |
+
+The lesson is laid out under three headings: Shravanam (Listening),
+Mananam (Reflection) and Nididhyasanam (Contemplation).
+
+## 6. Outputs
+
+| Output | What it is |
+|---|---|
+| One email a day | The lesson, as plain text and as a formatted message |
+| One lesson record a day | What was sent, and which clips, verses, model and prompt version produced it. Written once and never changed. |
+| The position | A lesson number from 1 to 181, moved forward after each send |
+
+## 7. Models
+
+Every model is named in the pack's manifest and nothing moves to a newer
+one by itself.
+
+| Role | Model | Used for |
+|---|---|---|
+| Transcriber and writer | `gemini-3.8-flash` | Transcribing and translating the talks; grouping clips; composing lessons |
+| Judge | `gemini-4-neon` | Confirming the thought before it is shown; scoring lessons in evaluation |
+| Embeddings | `gemini-embedding-2` | Matching verses to stretches of talk by meaning |
+
+## 8. Evaluation
+
+Evaluation sits beside the daily job, not inside it. The command
+`gita eval faithfulness` composes twelve reference lessons again and has
+the judge score every sentence against his clips. Each run is compared
+with a saved baseline; a fall of more than five points, or any sentence
+the judge finds unsupported, is reported as drift. It is run by hand
+today. Three more suites (transcription, grouping, questions) are planned
+and are described in `mvp_spec.md` §6.8.
+
+## 9. Where data lives
+
+| Data | Location | In this repository? |
+|---|---|---|
+| Code, prompts, manifest, lesson sequence | The repository | Yes |
+| Transcript clips | Private bucket, and a git-ignored `data/` folder on the operator's machine | Never |
+| Canon and embeddings | Private bucket, and `data/` locally | No; rebuilt when needed |
+| Position and lesson records | Private bucket | No |
+| The mail password | Google Secret Manager, readable only by the job's service account | No |
+
+The teacher's words are his. They are kept privately for the owner's study
+and never enter this repository, in any branch, because the repository is
+public and git history is permanent.
+
+## 10. Keeping this file true
+
+Update this file in the same pull request as any change that alters a
+diagram, a table or a model name above. Deployment steps are in
+[`deploy/README.md`](../deploy/README.md).

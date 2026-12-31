@@ -13,8 +13,11 @@ SA=gita-daily@$PROJECT.iam.gserviceaccount.com
 
 ## 1. The mail password (owner only)
 
-Create a Gmail app password at https://myaccount.google.com/apppasswords, then store
-it. Type or paste it at the prompt; it is never put on a command line or in a file.
+Lessons are sent from a Gmail account made only for this purpose, not from the
+owner's personal mailbox, so that the stored password can reach nothing else. Create
+that account, turn on 2-Step Verification for it, and, signed in as that account,
+create an app password at https://myaccount.google.com/apppasswords. Then store it.
+Type or paste it at the prompt; it is never put on a command line or in a file.
 
 ```
 gcloud secrets create gita-smtp-password --project=$PROJECT --replication-policy=automatic
@@ -36,9 +39,12 @@ gcloud secrets add-iam-policy-binding gita-smtp-password --project=$PROJECT --me
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com cloudscheduler.googleapis.com --project=$PROJECT
 gcloud run jobs deploy gita-daily --project=$PROJECT --region=$REGION --source=. \
   --service-account=$SA --max-retries=1 --task-timeout=15m --memory=1Gi \
-  --set-env-vars=GCP_PROJECT_ID=$PROJECT,GITA_BUCKET=$BUCKET,GITA_TIMEZONE=America/New_York,GITA_SENDER_EMAIL=YOU@gmail.com,GITA_LEARNER_EMAIL=YOU@gmail.com \
+  --set-env-vars=GCP_PROJECT_ID=$PROJECT,GITA_BUCKET=$BUCKET,GITA_TIMEZONE=America/New_York,GITA_SENDER_EMAIL=SENDING_ACCOUNT@gmail.com,GITA_LEARNER_EMAIL=YOU@gmail.com \
   --set-secrets=GITA_SMTP_PASSWORD=gita-smtp-password:latest
 ```
+
+`GITA_SENDER_EMAIL` is the dedicated sending account from step 1; `GITA_LEARNER_EMAIL`
+is where the lesson arrives.
 
 ## 4. Try it
 
