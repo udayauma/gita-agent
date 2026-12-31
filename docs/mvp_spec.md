@@ -510,24 +510,44 @@ it.
 
 ### 9.4 Who merges, and when the owner is asked
 
-Agreed by the owner on 2026-12-27.
+Agreed by the owner on 2026-12-27, and loosened by her on 2026-12-31,
+the day the first lesson was sent. That day she was asked for a go-ahead
+about a dozen times; she said: "it's time to loosen the guardrails a
+little bit", and approved the lists below.
 
-**The orchestrator merges a PR without asking when all of these hold:**
+**The orchestrator does these without asking:**
 
-- CI is green.
-- Greptile's findings are fixed, or answered with a reason in the PR.
-- The PR touches nothing on the protected list.
+- Merges a PR once CI is green and Greptile's findings are fixed, or
+  answered with a reason in the PR. This includes a change to this spec
+  that records a decision the owner made in conversation; the PR quotes
+  her decision.
+- Redeploys the daily job after a merge, followed by a dry run that
+  composes a lesson. A plain dry run composes nothing once the day's
+  lesson has been sent, so the dry run is given tomorrow's date
+  (`deploy/README.md`).
+- Runs evaluations and sample lessons that cost under about a dollar.
+- Sends a lesson again to the owner's own inbox for her to read.
+- Starts parallel agents on independent tasks.
 
 **The owner decides (the protected list):**
 
-- Changes to this spec.
-- Changes to the fidelity tests: verse copied exactly (M-5), teacher
-  content only from stored segments (M-7), generated text labelled and
-  validated (M-8), no transcripts in git (M-13).
-- Anything that spends real money or reaches the outside world: the full
-  ingestion run, deploying the job, turning on the schedule, the first
-  real email.
-- Deleting anything that cannot be recreated.
+- Loosening or deleting a fidelity test: verse copied exactly (M-5),
+  teacher content only from stored segments (M-7), generated text
+  labelled and validated (M-8), no transcripts in git (M-13).
+- A change to this spec that is the orchestrator's idea and not her
+  decision.
+- Sending email to anyone but her, registering a new recipient, or
+  changing the schedule.
+- A full ingestion or re-transcription, or any spend above about five
+  dollars.
+- Deleting anything that cannot be recreated, force-pushing, pushing
+  directly to `main`, or changing access permissions and secrets.
+
+**Check-ins at milestones.** In place of single questions, the
+orchestrator gathers what needs her and brings it at a milestone: for
+example when reviewers go live, after a week of lessons, and when the
+evaluations run by themselves. It still reaches out sooner whenever her
+judgement is the point.
 
 `main` is protected in GitHub so that a merge with red CI is refused for
 everyone. Nobody pushes to `main` directly.

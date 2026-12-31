@@ -2,7 +2,10 @@
 
 One Cloud Run Job, one Cloud Scheduler trigger, one secret. Run these from the
 repository root with `gcloud` signed in as the project owner. Nothing here is run
-automatically; each step changes the cloud project and is the owner's to approve.
+automatically. The first-time setup in steps 1 to 5, any change to the schedule, and
+anything touching secrets or permissions are the owner's to approve. Redeploying the
+job after a merge is routine and needs no approval (`docs/mvp_spec.md` section 9.4);
+it has its own section below.
 
 ```
 PROJECT=gita-agent-prod
@@ -106,6 +109,25 @@ gcloud run jobs add-iam-policy-binding gita-daily --project=$PROJECT --region=$R
 ```
 
 To pause the lessons: `gcloud scheduler jobs pause gita-daily-7am --location=$REGION`.
+
+## Redeploying after a merge
+
+Run the deploy command from step 3 again, unchanged, from an up-to-date `main`. It
+rebuilds the image and replaces the job; the schedule, the secret and the service
+account are untouched.
+
+Then check it with a dry run that composes a lesson. A plain dry run composes nothing
+once today's lesson has been sent, so give it tomorrow's date:
+
+```
+curl -s -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "Content-Type: application/json" \
+  "https://run.googleapis.com/v2/projects/$PROJECT/locations/$REGION/jobs/gita-daily:run" \
+  -d '{"overrides":{"containerOverrides":[{"args":["--dry-run","--date","YYYY-MM-DD"]}]}}'
+```
+
+Read the run's log: it should end with `dry_run, lesson N` and the lesson's text. If it
+does not, deploy the previous commit again and tell the owner.
 
 ## Reviewers
 
