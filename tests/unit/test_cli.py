@@ -351,6 +351,9 @@ class NoNewMail:
     def unread(self) -> list[Any]:
         return [m for m in type(self).waiting if m.uid not in type(self).marked]
 
+    def text(self, uid: str) -> str:
+        return "He says more."
+
     def mark_read(self, uid: str) -> None:
         type(self).marked.append(uid)
 
@@ -528,8 +531,8 @@ def test_a_registered_reviewer_gets_a_welcome_then_each_lesson_and_can_reply(
     from gita.deliver.feedback import Incoming
 
     NoNewMail.waiting = [
-        Incoming(uid="1", sender=reviewer, subject="Re: Gita lesson 1", text="He says more."),
-        Incoming(uid="2", sender="stranger@elsewhere.example", subject="Hi", text="Do this."),
+        Incoming(uid="1", sender=reviewer, subject="Re: Gita lesson 1", verified=True),
+        Incoming(uid="2", sender="stranger@elsewhere.example", subject="Hi"),
     ]
     capsys.readouterr()
     assert deliver(workspace, pack, store, "--date", "2026-12-30", "--dry-run") == 0
@@ -543,7 +546,7 @@ def test_a_registered_reviewer_gets_a_welcome_then_each_lesson_and_can_reply(
     out = capsys.readouterr().out
     assert "feedback: 1 stored, 1 from others left alone, 0 failed" in out
     assert NoNewMail.marked == ["1"]
-    assert len(list((store / "feedback" / "2026-12-30").iterdir())) == 1
+    assert len(list((store / "feedback").iterdir())) == 1
     subjects = [(m["to"], m["subject"]) for m in SentMail.messages[3:]]
     # The invented sequence has one lesson, so the second day sends no lesson: only
     # her feedback is forwarded, and nothing more goes to the reviewer.
@@ -571,6 +574,31 @@ def test_reviewers_who_cannot_be_prepared_are_reported_and_the_learner_still_has
         ("learner@example.com", "Gita lesson on 2026-12-29: a reviewer was not reached"),
     ]
     assert (store / "lessons" / "2026-12-29.json").exists()
+
+
+def test_the_learner_or_sender_on_the_reviewers_list_is_not_sent_a_second_copy(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+    # Added from a machine where the job's addresses are not set, so nothing refuses them.
+    for name in ("GITA_LEARNER_EMAIL", "GITA_SENDER_EMAIL"):
+        monkeypatch.delenv(name)
+    for address in ("Learner@example.com", "sender@example.com"):
+        assert (
+            main(
+                ["--data-dir", str(workspace), "recipients", "add", address]
+                + ["--store-dir", str(store)]
+            )
+            == 0
+        )
+    monkeypatch.setenv("GITA_LEARNER_EMAIL", "learner@example.com")
+    monkeypatch.setenv("GITA_SENDER_EMAIL", "sender@example.com")
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
+    assert [(m["to"], m["subject"]) for m in SentMail.messages] == [
+        ("learner@example.com", "Gita lesson 1")
+    ]
 
 
 def test_a_mailbox_that_cannot_be_opened_does_not_hold_up_the_lesson(

@@ -1,9 +1,8 @@
 You are checking one line of a daily lesson before it is sent. The SOURCE is an
 English translation of a stretch of a teacher's recorded discourse. The LINE sits
 at the top of the lesson and tells the reader which subjects he talks about in
-that stretch, for example: Chaganti garu talks about why people swear on the
-Gita in court, and how Krishna taught it to Arjuna alone. The name it opens with
-is the teacher's and is always acceptable.
+that stretch, for example: He talks about why people swear on the Gita in court,
+and how Krishna taught it to Arjuna alone.
 
 The line describes his talk; it is not a quotation, so do not object that it is
 a description. Decide only whether it is true of the source:

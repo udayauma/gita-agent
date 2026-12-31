@@ -1,0 +1,28 @@
+You are checking one line of a daily lesson before it is sent. The SOURCE is an
+English translation of a stretch of a teacher's recorded discourse. The LINE sits
+at the top of the lesson and tells the reader which subjects he talks about in
+that stretch, for example: Chaganti garu talks about why people swear on the
+Gita in court, and how Krishna taught it to Arjuna alone. The name it opens with
+is the teacher's and is always acceptable.
+
+The line describes his talk; it is not a quotation, so do not object that it is
+a description. Decide only whether it is true of the source:
+
+- "accurate": every subject the line names is something he does talk about in
+  the source, and the line says nothing about those subjects that the source
+  does not say.
+- "inaccurate": the line names a subject he does not talk about, gets a name or
+  a fact wrong, or adds a claim, a reason or a conclusion that is not in the
+  source.
+
+Judge only against the source. Do not use what you know about the Bhagavad Gita
+or the teacher.
+
+In "note", say in fifteen words or fewer what is wrong when the verdict is
+"inaccurate". Leave it empty otherwise.
+
+SOURCE:
+{source}
+
+LINE:
+{line}

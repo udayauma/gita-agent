@@ -674,6 +674,7 @@ def _collect_feedback(
     print(
         f"deliver: feedback: {summary.stored} stored, {summary.ignored} from others left "
         f"alone, {summary.failed} failed"
+        + (f", {summary.left_for_later} left for tomorrow" if summary.left_for_later else "")
     )
 
 
@@ -695,7 +696,14 @@ def _send_to_reviewers(
 ) -> None:
     """Send the lesson on to reviewers. The learner's lesson is already sent and saved."""
     try:
-        reviewers = read_recipients(objects)
+        # The learner already has the lesson and the sender must not mail itself. The
+        # list is checked here as well as when someone is added, because whoever adds
+        # a reviewer may not have these addresses set on their machine.
+        own = {
+            os.environ.get(name, "").strip().lower()
+            for name in ("GITA_LEARNER_EMAIL", "GITA_SENDER_EMAIL")
+        }
+        reviewers = [r for r in read_recipients(objects) if r.email not in own]
         if not reviewers:
             return
         note = (args.pack_dir / "reviewer_note.txt").read_text(encoding="utf-8")
