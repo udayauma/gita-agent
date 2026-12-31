@@ -108,6 +108,16 @@ steps:
    sending lessons. A run that finds a lesson record for today stops without sending. The one gap: if the email goes out but its record cannot be saved, a second run that day could send it again, so the job emails the operator not to rerun it (`mvp_spec.md` §6.3).
 5. **Record and advance.** Write the lesson record, then move the position
    forward.
+6. **Reviewers.** If the owner has registered reviewers, each is sent a
+   welcome (once) and the same lesson with a note inviting feedback. One
+   who cannot be reached is reported to the owner; the learner's lesson is
+   already sent and saved by then.
+
+Before step 1 the job **collects feedback**: it reads unread mail in the
+sending account, stores replies from the learner and registered reviewers
+in the private bucket against the lesson, and forwards a reviewer's reply
+to the owner. Mail from anyone else is left as it was. If the mailbox
+cannot be read, the lesson goes ahead.
 
 If a stretch of talk holds no teaching (an invocation, closing
 formalities), the job steps past it to the next lesson and does not pad
@@ -141,7 +151,9 @@ Mananam (Reflection) and Nididhyasanam (Contemplation).
 | Output | What it is |
 |---|---|
 | One email a day | The lesson, as plain text and as a formatted message |
-| The welcome | One email, sent once, explaining where the Gita comes from and how a lesson is laid out |
+| The welcome | One email to each person, sent once, explaining where the Gita comes from and how a lesson is laid out |
+| The lesson for reviewers | The same email with a note inviting feedback, to each registered reviewer |
+| Stored feedback | Each written reply from the learner or a reviewer, one object per reply |
 | One lesson record a day | What was sent, and which clips, verses, model and prompt version produced it. Written once and never changed. |
 | The position | A lesson number from 1 to 181, moved forward after each send |
 
@@ -245,6 +257,7 @@ the monthly run. Today each is started by hand.
 | Transcript clips | Private bucket, and a git-ignored `data/` folder on the operator's machine | Never |
 | Canon and embeddings | Private bucket, and `data/` locally | No; rebuilt when needed |
 | Position and lesson records | Private bucket | No |
+| Reviewers' addresses, welcome records and feedback | Private bucket (`recipients.json`, `welcome/`, `feedback/`) | Never |
 | The mail password | Google Secret Manager, readable only by the job's service account | No |
 
 The teacher's words are his. They are kept privately for the owner's study

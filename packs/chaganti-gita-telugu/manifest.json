@@ -30,7 +30,7 @@
   },
   "composition": {
     "model_id": "gemini-3.8-flash",
-    "prompt_version": "v4",
+    "prompt_version": "v5",
     "grouping_prompt_version": "v1"
   },
   "evaluation": {

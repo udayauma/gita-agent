@@ -38,10 +38,28 @@ written for the lesson, and when lessons arrive. Its text is pack content
 (decided 2026-12-31, after the first real lesson arrived with nothing to
 introduce it; the September design is product spec §8.1).
 
+**Reviewers.** The owner may register other people to receive each
+lesson and comment on it (decided 2026-12-31; her sister is the first).
+A reviewer receives the welcome once, with a note on giving feedback, and
+then the same lesson as the learner each day, with that note at its foot.
+The learner's lesson is sent and recorded first; a reviewer who cannot be
+reached is reported to the owner and never delays or repeats the
+learner's lesson. Reviewers share the learner's position: they do not
+have a sequence of their own. Their addresses are kept in the private
+store and never in this repository.
+
+**Feedback.** A reviewer, or the learner, replies to a lesson email in
+their own words. Each morning the job reads the sending mailbox, files
+what registered people wrote in the private store against the lesson,
+and forwards a reviewer's reply to the owner. Mail from anyone else is
+left untouched. A reply is read by a person; nothing in it is acted on
+by the system.
+
 The lesson opens with **Where we are** (which talk, how far through it,
 and the lesson's place in the whole; no streaks, no percentages), followed
-by **Today's lesson**, one generated line saying what he talks about in
-this stretch, so that a lesson is never opened cold. That line describes
+by **Today's lesson**, one generated line naming the teacher and saying
+what he talks about in this stretch, so that a lesson is never opened
+cold. That line describes
 his words, so the judge model compares it with them, and a line it does
 not confirm is left out (decided 2026-12-31). The lesson then follows the
 three steps of Vedantic learning, each named in the lesson with its
@@ -123,8 +141,9 @@ touch.
 
 ## 5. What is deferred, not deleted
 
-Multi-learner support, the reaction row, unsubscribe links, reviewers and
-the review edition, the long-form page,
+Multi-learner support (each person at their own place in the sequence),
+the reaction row, unsubscribe links, the review edition with its raw
+sources, the long-form page,
 the story track, corrections, the ops digest, per-call cost accounting
 beyond a logged total, and every item in technical spec Appendix B. Each
 has a finished design in the September specs and is picked up from there
@@ -386,6 +405,8 @@ here is not in the MVP.
 | M-13 | No transcript text exists anywhere in the git repository. | new |
 | M-14 | A verse the system chose by similarity is labelled as such and never presented as one the teacher cited. System-chosen verses are switched off in the pack (owner, 2026-12-31); the rule holds if they are ever switched on. | new (owner, 2026-12-28) |
 | M-17 | A welcome is sent once, before or alongside the first lessons, and never again. | P0-5 (owner, 2026-12-31) |
+| M-19 | Registered reviewers receive a welcome once and then each day's lesson after the learner has hers. A failure to reach a reviewer is reported and never affects the learner's lesson. Their addresses exist only in the private store. | P1-1 (owner, 2026-12-31) |
+| M-20 | Written replies from the learner and from registered reviewers are stored privately against the lesson, and a reviewer's reply is forwarded to the owner. Mail from anyone else is left alone, and nothing in a reply is acted on automatically. | P1-1 (owner, 2026-12-31) |
 | M-18 | Lines shown as his (the thought, "Today's lesson") reach a lesson only when the judge confirms them against his words; the question is rewritten when the judge cannot follow it. | new (owner, 2026-12-29 and 2026-12-31) |
 | M-15 | Models are named explicitly and are generally available; a change of model or prompt is evaluated before it is adopted, and never happens by itself. | new (owner, 2026-12-29) |
 | M-16 | The owner is told by email when evaluation shows drift, when a sent lesson contains an unsupported sentence, and when the available models change. | new (owner, 2026-12-29) |
@@ -574,6 +595,7 @@ Decided by the owner on 2026-12-27:
 | Q7 | Language? | Python for the MVP; Rust discussed separately later (§6.5). |
 | Q9 | Evaluation before going live? (2026-12-29) | Yes: pinned GA models, a daily model-list check, four suites, runs on the triggers in §6.8, drift emailed to the owner. |
 | Q10 | After the first real lesson (2026-12-31)? | A one-time welcome and a line at the top of each lesson; a verse only when he names one, and none in the subject; the question checked by the judge as a reader would read it (§2, §6.7). |
+| Q11 | Who else receives lessons, and how do they comment? (2026-12-31) | Reviewers the owner registers, her sister first; written replies to the lesson email, collected from the sending mailbox (§2, M-19, M-20). |
 | Q8 | What is a lesson built around? (2026-12-28) | His talks, in order, two or three clips to a lesson; the verses he refers to from the canon; a system-chosen verse only when close in meaning; otherwise none (§6.7). |
 
 Set by recommendation, to be revisited if the owner prefers otherwise:
@@ -606,5 +628,5 @@ conversation that produced it.
 | # | Idea | Why it is not in the MVP yet | Revisit |
 |---|---|---|---|
 | B1 | **Lessons grouped by theme.** A lesson that gathers clips on one subject from different places in a talk, or from different talks. (2026-12-30, from marking lesson boundaries: he returns to the forms of the divine several clips after first raising them.) | A lesson is one continuous stretch (§6.7), so that one link plays it through and every connection between its sentences is his, not ours. A lighter first step is a line in a later lesson pointing back to the earlier one on the same subject. | While the first lessons are being reviewed |
-| B2 | **Feedback from reviewers.** People who know the subject read the first lessons and say what is wrong or thin. To decide: how lessons reach them; how they answer (a reply to the lesson email, voice notes, fixed questions); where the feedback is kept so that it changes prompts and feeds the evaluation suites (§6.8). (2026-12-30.) | Reviewers and the review edition are deferred (§5); the September design is the starting point. Sending lessons to anyone but the owner is outward-facing and needs her go-ahead (§9.4). | Before anyone but the owner receives a lesson |
+| B2 | **Feedback from reviewers.** Taken up on 2026-12-31 as M-19 and M-20: reviewers are registered privately and reply by email. Still open: voice notes; fixed questions that can be counted; feeding what reviewers say into the evaluation suites (§6.8). | The first version is plain written replies, so that the owner's sister can start. | After a few weeks of replies |
 | B3 | **Clips that teach but do not earn a lesson.** Today the grouping must place every clip in a lesson unless it holds no teaching at all (§6.7). An aside or a passing illustration has to join a neighbour or become a thin lesson. (2026-12-30, same exercise.) | Not yet known how often it happens. | After the owner has marked boundaries on both labelled talks |
