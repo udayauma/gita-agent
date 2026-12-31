@@ -6,8 +6,10 @@ and the reasons behind them are in [`mvp_spec.md`](mvp_spec.md), and where
 the two disagree the spec is right and this file is out of date.
 
 **Status on 2026-12-31.** The preparation pipeline has been run in full.
-The daily job is deployed as a Cloud Run Job and has sent one lesson. No
-schedule is turned on yet.
+The daily job is deployed as a Cloud Run Job and sends one lesson each
+morning at 7:00 AM Eastern from a schedule. What comes next, a
+conversational agent with an iPhone app, is proposed in
+[`agent_design.md`](agent_design.md) and not built.
 
 ## 1. Two halves
 
