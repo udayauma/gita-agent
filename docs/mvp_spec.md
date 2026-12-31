@@ -46,14 +46,23 @@ The learner's lesson is sent and recorded first; a reviewer who cannot be
 reached is reported to the owner and never delays or repeats the
 learner's lesson. Reviewers share the learner's position: they do not
 have a sequence of their own. Their addresses are kept in the private
-store and never in this repository.
+store and never in this repository. Each is labelled a reviewer in that
+list, and a reviewer's lesson opens with one line saying so. Reviewers
+are busy people doing the owner a favour: "whatever they can do should be
+sufficient", and they are not to be chased (owner, 2026-12-31). A
+reminder goes to a reviewer only when the owner asks for one. It is one
+short, kind note, and the system refuses it within fourteen days of that
+person's last reply or of an earlier reminder, and after two reminders
+with no reply.
 
 **Feedback.** A reviewer, or the learner, replies to a lesson email in
 their own words. Each morning the job reads the sending mailbox, files
 what registered people wrote in the private store against the lesson,
 and forwards a reviewer's reply to the owner. Mail from anyone else is
 left untouched. A reply is read by a person; nothing in it is acted on
-by the system.
+by the system. On Sundays the owner alone receives a short summary: for
+each reviewer, how many replies came that week and on which lessons, or
+that there were none, and whether a reminder is possible.
 
 The lesson opens with **Where we are** (which talk, how far through it,
 and the lesson's place in the whole; no streaks, no percentages), followed
@@ -407,6 +416,8 @@ here is not in the MVP.
 | M-17 | A welcome is sent once, before or alongside the first lessons, and never again. | P0-5 (owner, 2026-12-31) |
 | M-19 | Registered reviewers receive a welcome once and then each day's lesson after the learner has hers. A failure to reach a reviewer is reported and never affects the learner's lesson. Their addresses exist only in the private store. | P1-1 (owner, 2026-12-31) |
 | M-20 | Written replies from the learner and from registered reviewers are stored privately against the lesson, and a reviewer's reply is forwarded to the owner. Mail from anyone else is left alone, and nothing in a reply is acted on automatically. | P1-1 (owner, 2026-12-31) |
+| M-21 | A weekly summary of reviewers' replies goes to the owner only, at most once a week. | P1-1 (owner, 2026-12-31) |
+| M-22 | A reminder goes to a reviewer only when the owner asks, at most once in fourteen days, never within fourteen days of a reply, and no more than twice without a reply. | P1-1 (owner, 2026-12-31) |
 | M-18 | Lines shown as his (the thought, "Today's lesson") reach a lesson only when the judge confirms them against his words; the question is rewritten when the judge cannot follow it. | new (owner, 2026-12-29 and 2026-12-31) |
 | M-15 | Models are named explicitly and are generally available; a change of model or prompt is evaluated before it is adopted, and never happens by itself. | new (owner, 2026-12-29) |
 | M-16 | The owner is told by email when evaluation shows drift, when a sent lesson contains an unsupported sentence, and when the available models change. | new (owner, 2026-12-29) |
@@ -628,5 +639,5 @@ conversation that produced it.
 | # | Idea | Why it is not in the MVP yet | Revisit |
 |---|---|---|---|
 | B1 | **Lessons grouped by theme.** A lesson that gathers clips on one subject from different places in a talk, or from different talks. (2026-12-30, from marking lesson boundaries: he returns to the forms of the divine several clips after first raising them.) | A lesson is one continuous stretch (§6.7), so that one link plays it through and every connection between its sentences is his, not ours. A lighter first step is a line in a later lesson pointing back to the earlier one on the same subject. | While the first lessons are being reviewed |
-| B2 | **Feedback from reviewers.** Taken up on 2026-12-31 as M-19 and M-20: reviewers are registered privately and reply by email. Still open: voice notes; fixed questions that can be counted; feeding what reviewers say into the evaluation suites (§6.8). | The first version is plain written replies, so that the owner's sister can start. | After a few weeks of replies |
+| B2 | **Feedback from reviewers.** Taken up on 2026-12-31 as M-19 and M-20: reviewers are registered privately and reply by email. Following up with a quiet reviewer was taken up the same day as M-21 and M-22: a weekly summary for the owner, and a reminder only on her word. Still open: voice notes; fixed questions that can be counted; feeding what reviewers say into the evaluation suites (§6.8). | The first version is plain written replies, so that the owner's sister can start. | After a few weeks of replies |
 | B3 | **Clips that teach but do not earn a lesson.** Today the grouping must place every clip in a lesson unless it holds no teaching at all (§6.7). An aside or a passing illustration has to join a neighbour or become a thin lesson. (2026-12-30, same exercise.) | Not yet known how often it happens. | After the owner has marked boundaries on both labelled talks |

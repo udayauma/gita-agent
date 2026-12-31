@@ -19,14 +19,28 @@ from gita.deliver.welcome import send_welcome, welcome_key_for
 logger = logging.getLogger(__name__)
 
 RULE = "-" * 40
+BANNER_STYLE = "font-size:14px;color:#444;border-bottom:1px solid #ccc;padding-bottom:1em"
 NOTE_STYLE = "font-size:14px;color:#444;border-top:1px solid #ccc;padding-top:1em;margin-top:2em"
 
 
-def with_note(rendered: Rendered, note: str) -> Rendered:
-    """The same message with the reviewer's note at the foot."""
+def with_note(rendered: Rendered, note: str, banner: str = "") -> Rendered:
+    """The same message with the reviewer's note at the foot.
+
+    With a ``banner``, that line comes before everything else, in both versions, so a
+    reviewer sees at once why the lesson has come to them.
+    """
     note = note.strip()
+    banner = " ".join(banner.split())
     text = f"{rendered.text.rstrip()}\n\n{RULE}\n{note}\n"
+    if banner:
+        text = f"{banner}\n{RULE}\n\n{text}"
     page = rendered.html
+    if page is not None and banner:
+        line = f'<p style="{BANNER_STYLE}">{html.escape(banner)}</p>'
+        # Inside the lesson's own outer block, so the line shares its width and type.
+        opening, closed, rest = page.partition(">")
+        inside = page.lstrip().startswith("<div") and closed
+        page = f"{opening}>{line}{rest}" if inside else line + page
     if page is not None:
         paragraphs = "".join(
             f"<p>{html.escape(block).replace(chr(10), '<br>')}</p>"
@@ -48,13 +62,14 @@ def send_to_reviewers(
     welcome: Rendered,
     note: str,
     today: date,
+    banner: str = "",
 ) -> list[str]:
     """Send each reviewer their welcome, if they have not had it, then the lesson.
 
     Returns one line for each reviewer who could not be reached. Names are used, or a
     masked address; a full address is never written to the log.
     """
-    reviewed = with_note(lesson, note)
+    reviewed = with_note(lesson, note, banner)
     problems: list[str] = []
     for reviewer in reviewers:
         try:

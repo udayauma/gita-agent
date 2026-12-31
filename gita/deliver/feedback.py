@@ -29,6 +29,7 @@ from html.parser import HTMLParser
 from typing import Any, Protocol
 
 from gita.deliver.mail import Mailer
+from gita.deliver.recipients import person_id, reset_reminders
 from gita.deliver.store import AlreadyExists, ObjectStore
 from gita.models import Record
 
@@ -142,6 +143,10 @@ def collect_feedback(
     later run and nothing is done twice: the reply is stored; a reviewer's reply is
     forwarded to the owner and the record marked as forwarded; the message is marked
     as read. The owner's own replies are stored and not sent back to her.
+
+    Each record says who it is from by name and by person id (``person``), never by
+    address. A reviewer whose reply is filed has their count of reminders started
+    again.
     """
     started = clock()
     stored = ignored = failed = 0
@@ -149,6 +154,7 @@ def collect_feedback(
     known = [m for m in waiting if m.sender.strip().lower() in people]
     ignored = len(waiting) - len(known)
     done = 0
+    replied: set[str] = set()
     for message in known[:MAX_FILED]:
         if clock() - started > BUDGET_S:
             logger.warning("feedback collection ran out of time; the rest waits for tomorrow")
@@ -166,6 +172,7 @@ def collect_feedback(
                 record: dict[str, Any] = {
                     "received_on": today.isoformat(),
                     "from": name,
+                    "person": person_id(sender),
                     "sender_verified": message.verified,
                     "lesson_no": lesson_number(message.subject),
                     "subject": message.subject[:200],
@@ -176,6 +183,8 @@ def collect_feedback(
                     store.create(key, json.dumps(record, ensure_ascii=False).encode("utf-8"))
                 except AlreadyExists:
                     record = json.loads(store.read(key) or b"{}")
+                else:
+                    replied.add(record["person"])
             else:
                 record = json.loads(existing)
             if sender != owner.strip().lower() and not record.get("forwarded"):
@@ -192,6 +201,11 @@ def collect_feedback(
         except Exception as error:  # one bad message must not lose the others
             logger.warning("a reply could not be filed (%s)", type(error).__name__)
             failed += 1
+    if replied:
+        try:
+            reset_reminders(store, replied)
+        except Exception as error:  # the replies are filed; the rule also reads them
+            logger.warning("reminder counts were not reset (%s)", type(error).__name__)
     return FeedbackSummary(
         stored=stored, ignored=ignored, failed=failed, left_for_later=len(known) - done
     )

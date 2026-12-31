@@ -8,7 +8,9 @@ the same day, with a note inviting feedback, and a welcome once.
 import hashlib
 import json
 import re
+from collections.abc import Collection
 from datetime import date
+from typing import Literal
 
 from pydantic import Field, field_validator
 
@@ -45,6 +47,11 @@ class Recipient(Record):
     email: str = Field(min_length=3)
     name: str = ""
     added_on: date
+    # What the person is to the service. Reviewers are the only kind so far.
+    role: Literal["reviewer"] = "reviewer"
+    # Reminders are rare and sent only on the owner's word (see ``followup``).
+    last_reminded_on: date | None = None
+    reminders_since_reply: int = Field(default=0, ge=0)
 
     @field_validator("email")
     @classmethod
@@ -91,3 +98,43 @@ def remove_recipient(store: ObjectStore, address: str) -> Recipient:
         raise RecipientError("that address is not registered")
     _write(store, kept)
     return next(r for r in current if r.email == wanted)
+
+
+def record_reminder(store: ObjectStore, address: str, today: date) -> Recipient:
+    """Note on the reviewer that a reminder went to them today."""
+    wanted = normalise(address)
+    current = read_recipients(store)
+    if not any(r.email == wanted for r in current):
+        raise RecipientError("that address is not registered")
+    updated = [
+        r.model_copy(
+            update={
+                "last_reminded_on": today,
+                "reminders_since_reply": r.reminders_since_reply + 1,
+            }
+        )
+        if r.email == wanted
+        else r
+        for r in current
+    ]
+    _write(store, updated)
+    return next(r for r in updated if r.email == wanted)
+
+
+def reset_reminders(store: ObjectStore, people: Collection[str]) -> int:
+    """Start the count of reminders again for those who have replied.
+
+    ``people`` are person ids. Returns how many records changed; the list is written
+    only if one did.
+    """
+    current = read_recipients(store)
+    updated = [
+        r.model_copy(update={"reminders_since_reply": 0})
+        if r.reminders_since_reply and person_id(r.email) in people
+        else r
+        for r in current
+    ]
+    changed = sum(1 for before, after in zip(current, updated, strict=True) if before != after)
+    if changed:
+        _write(store, updated)
+    return changed

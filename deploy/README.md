@@ -123,6 +123,25 @@ From the next daily run a new reviewer receives the welcome and then the day's l
 Their written replies to a lesson are collected from the sending mailbox each morning,
 stored under `feedback/` in the bucket, and forwarded to the learner's address.
 
+On Sundays the job also emails the learner's address a short summary of who replied
+that week. Nothing needs to be run for it.
+
+A reminder goes to a reviewer only when the owner asks for one. Run the job with the
+argument pair `--remind`, `WHO` (as two entries in `args`), where `WHO` is the
+reviewer's registered name or their address. It sends that person one short note and
+no lesson. Add `--dry-run` as a third entry to print the note and see whether it would
+be allowed, without sending anything.
+
+```
+curl -s -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "Content-Type: application/json" \
+  "https://run.googleapis.com/v2/projects/$PROJECT/locations/$REGION/jobs/gita-daily:run" \
+  -d '{"overrides":{"containerOverrides":[{"args":["--remind","Akka"]}]}}'
+```
+
+The job refuses, and says why, if that person replied or was reminded in the last
+fourteen days, or if two reminders have already gone since their last reply.
+
 ## Where things are kept
 
 | What | Where |

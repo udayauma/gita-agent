@@ -1,4 +1,5 @@
-"""`gita deliver`: the daily run, the welcome, sending again, reviewers, and feedback."""
+"""`gita deliver`: the daily run, the welcome, sending again, reviewers, feedback,
+the owner's weekly summary, and a reminder to a reviewer when she asks for one."""
 
 import argparse
 import os
@@ -8,8 +9,14 @@ from pathlib import Path
 
 from gita.cli.setup import PACK_DIR, NoMailer, TalkSetup, _today, sequence_path
 from gita.deliver.feedback import ImapInbox, Inbox, collect_feedback
+from gita.deliver.followup import (
+    FollowupError,
+    ReminderNotRecorded,
+    send_reminder,
+    send_weekly_summary,
+)
 from gita.deliver.mail import Mailer, SmtpMailer
-from gita.deliver.recipients import read_recipients
+from gita.deliver.recipients import Recipient, read_recipients
 from gita.deliver.reviewers import send_to_reviewers
 from gita.deliver.run import DeliveryError, Rendered, deliver_once, notify_failure
 from gita.deliver.store import LessonStore, LocalObjectStore, ObjectStore, gcs_store, sync_down
@@ -50,6 +57,33 @@ def _collect_feedback(
     )
 
 
+def _reviewers(objects: ObjectStore) -> list[Recipient]:
+    """The registered reviewers, without the learner and the sending account.
+
+    The learner already has the lesson and the sender must not mail itself. The list
+    is checked here as well as when someone is added, because whoever adds a reviewer
+    may not have these addresses set on their machine.
+    """
+    own = {
+        os.environ.get(name, "").strip().lower()
+        for name in ("GITA_LEARNER_EMAIL", "GITA_SENDER_EMAIL")
+    }
+    return [r for r in read_recipients(objects) if r.email not in own]
+
+
+def _weekly_summary(objects: ObjectStore, mailer: Mailer, today: date) -> None:
+    """On a Sunday, tell the owner who replied this week. Never affects the lesson."""
+    try:
+        outcome = send_weekly_summary(
+            store=objects, mailer=mailer, reviewers=_reviewers(objects), today=today
+        )
+    except Exception as error:
+        print(f"deliver: the weekly summary was not sent ({type(error).__name__})")
+        return
+    if outcome not in ("not_sunday", "no_reviewers"):
+        print(f"deliver: weekly summary: {outcome}")
+
+
 def _reviewer_mailer(address: str) -> Mailer:
     return SmtpMailer(
         sender=os.environ["GITA_SENDER_EMAIL"],
@@ -68,17 +102,11 @@ def _send_to_reviewers(
 ) -> None:
     """Send the lesson on to reviewers. The learner's lesson is already sent and saved."""
     try:
-        # The learner already has the lesson and the sender must not mail itself. The
-        # list is checked here as well as when someone is added, because whoever adds
-        # a reviewer may not have these addresses set on their machine.
-        own = {
-            os.environ.get(name, "").strip().lower()
-            for name in ("GITA_LEARNER_EMAIL", "GITA_SENDER_EMAIL")
-        }
-        reviewers = [r for r in read_recipients(objects) if r.email not in own]
+        reviewers = _reviewers(objects)
         if not reviewers:
             return
         note = (args.pack_dir / "reviewer_note.txt").read_text(encoding="utf-8")
+        banner = (args.pack_dir / "reviewer_banner.txt").read_text(encoding="utf-8")
         welcome = render_welcome(
             (args.pack_dir / "welcome.txt").read_text(encoding="utf-8").rstrip()
             + "\n\n## Giving feedback\n\n"
@@ -95,6 +123,7 @@ def _send_to_reviewers(
             welcome=welcome,
             note=note,
             today=today,
+            banner=banner,
         )
     except Exception as error:
         problems = [f"the reviewers' lesson could not be prepared ({type(error).__name__})"]
@@ -147,6 +176,8 @@ def _deliver(
     )
     if args.welcome:
         return _welcome(args, mailer, bucket, open_bucket)
+    if args.remind is not None:
+        return _remind(args, bucket, open_bucket)
     # Until the configured date is known, a failure notice is dated by the machine's
     # clock. Everything from here on that can fail is inside the reporting below.
     today = date.today()
@@ -169,6 +200,20 @@ def _deliver(
         return 1
     if args.resend is not None:
         return _resend(args.resend, today, setup, mailer, dry_run=args.dry_run)
+    if args.dry_run:
+        return _lesson(args, objects, mailer, setup, today)
+    _collect_feedback(objects, mailer, today, open_inbox)
+    try:
+        return _lesson(args, objects, mailer, setup, today)
+    finally:
+        # After the lesson, so that the summary can never hold it up.
+        _weekly_summary(objects, mailer, today)
+
+
+def _lesson(
+    args: argparse.Namespace, objects: ObjectStore, mailer: Mailer, setup: TalkSetup, today: date
+) -> int:
+    """Send the day's lesson once, then send it on to reviewers."""
     printed: list[str] = []
     sent_as: list[Rendered] = []
 
@@ -177,9 +222,6 @@ def _deliver(
         printed.append(rendered.text)
         sent_as.append(rendered)
         return rendered
-
-    if not args.dry_run:
-        _collect_feedback(objects, mailer, today, open_inbox)
 
     try:
         result = deliver_once(
@@ -229,6 +271,48 @@ def _resend(number: int, today: date, setup: TalkSetup, mailer: Mailer, *, dry_r
         print(f"deliver: sending lesson {number} again FAILED ({type(error).__name__}: {error})")
         return 1
     print(f"deliver: lesson {number} sent again; nothing recorded, position unchanged")
+    return 0
+
+
+def _remind(
+    args: argparse.Namespace, bucket: str, open_bucket: Callable[[str], ObjectStore]
+) -> int:
+    """Send one reviewer a reminder, because the owner asked. No lesson is composed.
+
+    With --dry-run, print the email and whether it would be allowed today.
+    """
+    try:
+        today = _today(os.environ.get("GITA_TIMEZONE", "America/New_York"), args.date)
+        objects: ObjectStore = (
+            LocalObjectStore(args.store_dir) if args.store_dir else open_bucket(bucket)
+        )
+        reminder = send_reminder(
+            store=objects,
+            reviewers=_reviewers(objects),
+            who=args.remind,
+            text=(args.pack_dir / "reviewer_reminder.txt").read_text(encoding="utf-8"),
+            mailer_for=_reviewer_mailer,
+            today=today,
+            dry_run=args.dry_run,
+        )
+    except FollowupError as error:
+        print(f"deliver: no reminder sent: {error}")
+        return 1
+    except ReminderNotRecorded as error:
+        print(f"deliver: {error}")
+        return 1
+    except Exception as error:
+        print(f"deliver: the reminder FAILED ({type(error).__name__}: {error})")
+        return 1
+    if args.dry_run:
+        verdict = "would be allowed" if reminder.allowed else f"would be refused: {reminder.reason}"
+        print(f"deliver: a reminder to {reminder.name} {verdict}; a dry run sends nothing\n")
+        print(f"Subject: {reminder.subject}\n\n{reminder.text}")
+        return 0
+    if not reminder.sent:
+        print(f"deliver: no reminder sent to {reminder.name}: {reminder.reason}")
+        return 1
+    print(f"deliver: reminder sent to {reminder.name}; recorded on {today}")
     return 0
 
 
@@ -300,5 +384,12 @@ def add_parser(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         "--welcome",
         action="store_true",
         help="send the one-time welcome instead of a lesson; it is never sent twice",
+    )
+    deliver.add_argument(
+        "--remind",
+        default=None,
+        metavar="WHO",
+        help="send one reviewer (a registered name or address) a gentle reminder instead "
+        "of a lesson; refused if they replied or were reminded in the last 14 days",
     )
     deliver.set_defaults(run=_deliver)
