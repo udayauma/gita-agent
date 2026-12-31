@@ -162,6 +162,8 @@ def compose_talk(
     segments: list[Segment] | None = None,
     related: str | None = None,
     thought_check: Callable[[str, str], str | None] | None = None,
+    question_check: Callable[[str, str, str], str | None] | None = None,
+    about_check: Callable[[str, str], str | None] | None = None,
 ) -> LessonRecord | None:
     return compose_talk_lesson(
         lesson_no=7,
@@ -178,4 +180,6 @@ def compose_talk(
         canon_commit="abc1234def",
         now=lambda: FIXED_NOW,
         thought_check=thought_check,
+        question_check=question_check,
+        about_check=about_check,
     )

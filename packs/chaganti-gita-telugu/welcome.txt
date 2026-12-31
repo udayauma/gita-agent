@@ -1,0 +1,29 @@
+Welcome to Gita Sadhana
+
+Welcome.
+
+Each morning one short lesson from the Bhagavad Gita will arrive here. The lessons follow the Telugu discourses of {teacher}, in the order he gave them, a few minutes of a talk at a time. There are {total_lessons} lessons, and each takes about five minutes to read.
+
+## Where the Gita comes from
+
+The Bhagavad Gita is one conversation inside the much larger body of Hindu scripture. At the root are the four Vedas. Their closing portions, the Upanishads, turn inward and ask what the self is and what lasts. Much later comes the Mahabharata, an epic about a family at war with itself. On the eve of its great battle the warrior Arjuna loses his nerve and asks his charioteer, Krishna, what he should do. Krishna's answer is the Gita: seven hundred verses that gather the Upanishads' questions into one exchange.
+
+Arjuna is not a monk. He has family on both sides of the field, a duty he cannot see how to carry out, and fear and grief all at once, and he still has to act. That is why the Gita is read by people in the middle of their lives. It is vast, and no one takes it in at once. Depth comes from the daily habit and not from any single lesson.
+
+## How each lesson is laid out
+
+Every lesson follows the three steps of Vedantic learning.
+
+Shravanam (Listening). A link to the stretch of the talk, then what {honorific} says in it, condensed into English from his own words. When he refers to a verse, the verse follows, with its meaning.
+
+Mananam (Reflection). One thought from what he said, and one question to carry through the day.
+
+Nididhyasanam (Contemplation). A few quiet minutes with whatever stayed with you.
+
+## What is his, and what is written for the lesson
+
+The passage under "From {honorific}" is condensed only from his recorded words, and nothing is added to it. Verses are copied exactly from Swami Sivananda's translation. Any part marked "(written for this lesson)" was written by a language model for that day: it is there to help you reflect, and it is not his teaching. If something in a lesson seems wrong, the link takes you to the place in the talk where you can hear him yourself.
+
+## When it arrives
+
+One lesson each morning, at about 7:00 AM Eastern time. Apart from a short note if a lesson could not be sent, nothing else arrives.

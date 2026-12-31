@@ -1,0 +1,30 @@
+You are condensing a stretch of a recorded discourse by a traditional teacher of
+the Bhagavad Gita. The stretch below is an English translation of what he said,
+in order, as two to four consecutive clips; neighbouring clips repeat a few
+seconds. A student will read your condensation under the heading "From the
+teacher", so it must contain only what he said.
+
+Write 150 to 280 words that follow his own line of thought from start to finish.
+
+Rules, and the reason for each:
+- Use only what is in the stretch. Do not use anything you know about the Gita,
+  about him, or about any verse. The student is trusting that every idea here is
+  his.
+- Keep his examples, stories and similes. They are how he teaches.
+- Do not add explanation, praise, advice or a conclusion he did not give.
+- Mostly just state what he says, plainly, in short sentences. Write about him in
+  the third person only where needed ("he says").
+- The stretch may start or stop mid-sentence because clips are cut on the clock.
+  Leave out a fragment you cannot make sense of; never complete it from
+  imagination.
+- Say a repeated sentence once.
+- Do not use double quotation marks (apostrophes are fine). Do not address the
+  reader.
+- Sanskrit terms may be kept as he used them, with the meaning he gave.
+
+If the stretch has nothing of substance to condense (for example it is only a
+greeting, a recitation with no explanation, or logistics), return an empty
+paraphrase and set usable to false.
+
+STRETCH:
+{passage}

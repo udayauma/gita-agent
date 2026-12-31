@@ -33,6 +33,14 @@ gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:$SA --ro
 gcloud secrets add-iam-policy-binding gita-smtp-password --project=$PROJECT --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor
 ```
 
+Building from source in step 3 is done by the project's default compute service
+account. If the build fails with a permission error naming that account, give it the
+builder role and deploy again:
+
+```
+gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:$(gcloud projects describe $PROJECT --format='value(projectNumber)')-compute@developer.gserviceaccount.com --role=roles/run.builder
+```
+
 ## 3. Build and create the job
 
 ```
@@ -54,6 +62,23 @@ nothing.
 ```
 gcloud run jobs execute gita-daily --project=$PROJECT --region=$REGION --args=--dry-run --wait
 ```
+
+Some versions of `gcloud` reject `--args` here with an error naming `priorityTier`
+(seen 2026-12-31). Update `gcloud`, or start the run through the API instead. Be sure
+the override is present: the same call without it sends a real lesson.
+
+```
+curl -s -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "Content-Type: application/json" \
+  "https://run.googleapis.com/v2/projects/$PROJECT/locations/$REGION/jobs/gita-daily:run" \
+  -d '{"overrides":{"containerOverrides":[{"args":["--dry-run"]}]}}'
+```
+
+The welcome is sent once, with the argument `--welcome` in place of `--dry-run`
+(or both together, to print it without sending). A second run sends nothing.
+The welcome is claimed in the bucket (`welcome.json`) before it is sent, so it can
+never go twice. If a send fails part-way, later runs report `unconfirmed` and send
+nothing: check the inbox, and delete `welcome.json` only if the message did not arrive.
 
 A real run sends one email and records it. Running it again the same day sends nothing.
 

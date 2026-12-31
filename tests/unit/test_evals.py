@@ -29,6 +29,11 @@ from gita.evals.models import (
     in_use_problems,
     parse_catalogue,
 )
+from gita.evals.question import (
+    QuestionJudgeError,
+    doubt_about_opening_line,
+    doubt_about_question,
+)
 from gita.evals.report import (
     SuiteReport,
     compare_with_baseline,
@@ -447,3 +452,78 @@ class TestReports:
         assert "down 20.0%" in text and "DRIFT" in text
         assert "lesson 1 [unsupported] Sentence 9." in text
         assert "skipped as holding no teaching: 1" in text
+
+
+class OneAnswer:
+    def __init__(self, answer: dict[str, object]) -> None:
+        self.answer = answer
+        self.prompts: list[str] = []
+
+    def generate(self, prompt: str, schema: dict[str, object]) -> dict[str, object]:
+        self.prompts.append(prompt)
+        return self.answer
+
+
+QUESTION_TEMPLATE = "P:{passage}\nT:{thought}\nQ:{question}"
+
+
+def question_doubt(judge: OneAnswer, thought: str = "He says an invented thing.") -> str | None:
+    return doubt_about_question(
+        passage="(invented passage)",
+        thought=thought,
+        question="What do you notice?",
+        prompt_template=QUESTION_TEMPLATE,
+        judge=judge,
+    )
+
+
+class TestQuestionJudge:
+    def test_a_clear_question_raises_no_doubt(self) -> None:
+        judge = OneAnswer({"asks_about": "what she notices", "verdict": "clear", "note": ""})
+        assert question_doubt(judge) is None
+        assert judge.prompts == [
+            "P:(invented passage)\nT:He says an invented thing.\nQ:What do you notice?"
+        ]
+
+    def test_an_unclear_question_comes_back_with_the_reason(self) -> None:
+        judge = OneAnswer({"asks_about": "?", "verdict": "unclear", "note": " which  friend? "})
+        assert question_doubt(judge) == "which friend?"
+
+    def test_an_unclear_verdict_with_no_note_still_gives_a_reason(self) -> None:
+        judge = OneAnswer({"asks_about": "?", "verdict": "unclear", "note": ""})
+        assert "not plain" in str(question_doubt(judge))
+
+    def test_a_lesson_without_a_thought_says_so_to_the_judge(self) -> None:
+        judge = OneAnswer({"asks_about": "x", "verdict": "clear", "note": ""})
+        question_doubt(judge, thought="  ")
+        assert "T:(none)" in judge.prompts[0]
+
+    def test_no_verdict_is_an_error(self) -> None:
+        with pytest.raises(QuestionJudgeError):
+            question_doubt(OneAnswer({"asks_about": "x"}))
+
+
+def opening_doubt(judge: OneAnswer) -> str | None:
+    return doubt_about_opening_line(
+        source_clips=["(clip one)", "(clip two)"],
+        line="He talks about an invented thing.",
+        prompt_template="S:{source}\nL:{line}",
+        judge=judge,
+    )
+
+
+class TestOpeningLineJudge:
+    def test_an_accurate_line_raises_no_doubt_and_the_judge_sees_the_clips(self) -> None:
+        judge = OneAnswer({"verdict": "accurate", "note": ""})
+        assert opening_doubt(judge) is None
+        assert judge.prompts == ["S:(clip one)\n\n(clip two)\nL:He talks about an invented thing."]
+
+    def test_an_inaccurate_line_comes_back_with_the_reason(self) -> None:
+        assert opening_doubt(OneAnswer({"verdict": "inaccurate", "note": "no such story"})) == (
+            "no such story"
+        )
+        assert "not true" in str(opening_doubt(OneAnswer({"verdict": "inaccurate", "note": ""})))
+
+    def test_no_verdict_is_an_error(self) -> None:
+        with pytest.raises(QuestionJudgeError):
+            opening_doubt(OneAnswer({"note": ""}))

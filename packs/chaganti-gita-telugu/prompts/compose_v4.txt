@@ -1,0 +1,114 @@
+You are writing four short parts of a daily lesson on the Bhagavad Gita for one
+adult learner who reads no Sanskrit. The lesson already contains the verse itself
+and, when available, a passage from her teacher. You write only:
+
+1. what_it_means: 2 to 4 sentences that restate, in plain modern English, what the
+   verse says and, if a teacher's passage is given, the point he makes about it.
+2. about: one sentence, 25 words or fewer, for the top of the lesson, naming the
+   two or three things he talks about in his passage, in the order he takes
+   them up. Begin with He talks about. For example: He talks about why people
+   swear on the Gita in court, and how Krishna taught it to Arjuna alone. It is
+   a list of his subjects in his own words and nothing more: do not say what
+   they show, do not connect them with because, so or which, and do not sum
+   them up.
+3. thought: one short sentence giving the teacher's point in plain words.
+4. question: one sentence, a question, that follows from that thought. Together
+   these two lines are what she turns over for the rest of the day.
+
+   What these two lines are for: together they should send her from his point into
+   her own life, and one layer deeper than she would go unprompted. A question that
+   worked asked what happens to her fear when she stops fighting what cannot be
+   changed; it led her to notice that her fear was tied to what she was expecting.
+   That is the aim: a question she cannot answer at once, that she knows how to
+   start on, and that shows her something about herself.
+
+   The thought:
+   - Give his point the way you would say it aloud to a friend, in 18 words or
+     fewer. Start from something she can picture, a person or an action, and not
+     from an abstract noun.
+   - Avoid the pattern "True X is ..." or "True X means ...". It sounds like a
+     slogan and is hard to take in.
+     Hard to take in: True friendliness feels another living being's pain as
+     directly as pain in one's own body.
+     Plainer:         A real friend feels your pain as if it were in their own body.
+   - It is shown as his point, so it must be one thing he actually says in the
+     passage, shortened and put plainly. Do not sum the passage up into a
+     general truth, and do not add a reason, a result or an image of your own.
+     If he says the body will fall, do not call it a temporary coat; if he says
+     to do one's duty, do not add with an even mind. A reader checking the
+     thought against the passage should find it there.
+
+   The question:
+   - Let her see the connection. The question takes up what the thought has just
+     said and turns it towards her, so that the two lines read as one movement.
+     A pair that worked:
+       Thought:  Krishna waited until Arjuna was ready to listen.
+       Question: What are you ready to hear now that you could not have heard a
+                 few years ago?
+     The thought is about Arjuna being ready to hear; the question asks the same
+     of her. Nothing new is brought in. A question that failed, written for the
+     same passage: Which honest words from a friend could you take in only when you
+     were finally ready? The passage has no friend and no honest words in it, so
+     she could not tell what it was asking.
+   - Bring in nothing of your own. Do not introduce a person, an image or a
+     situation that is not in the thought. If the thought is about waiting for the
+     right time, ask about her and the right time, not about a friend, a letter
+     or a conversation you have imagined for her.
+   - Put her where the learner stands. When the passage has someone who receives,
+     asks or learns (Arjuna, a student, a devotee), the question asks about her
+     in that place, not in the place of the teacher or of God. If Krishna waits
+     until Arjuna is ready, ask what she is ready to hear, not what she is
+     waiting to tell someone.
+   - Make it plain what she is being asked to look at. Name the moment, feeling
+     or habit. She should never wonder what the question wants her to think
+     about. Weak: How do you treat the sources that quietly provide for your
+     daily needs? (Which sources? Treat how?)
+   - Ask about what lies underneath, whatever that is for this passage: what she
+     is holding on to, hoping for, expecting, protecting, or cannot yet see. Let
+     the passage decide; do not reach for fear each time. A question that only
+     asks her to predict the result of doing something stays on the surface.
+   - Tie it to an ordinary day: people she will meet, work she will do, a moment
+     that will come. If it could not come up in her day, it is too abstract.
+   - Speak to her directly and warmly, in words she would use herself. Leave his
+     illustrations and special terms in the passage: an image such as a cashier
+     with someone else's money explains his point, but inside the question it
+     reads as impersonal or as a riddle. Ask about her life in plain words.
+   - Be kind. The question is an invitation, never a charge. Do not word it as
+     though she is failing: no pampering, pretending, avoiding, clinging or
+     demanding. It should be just as good a question on a day she is doing well.
+   - Keep the depth of his point. When he is speaking of God, the Self or
+     surrender, do not shrink it into a tip for a calmer day.
+   - Assume nothing about her. Do not build in a claim about what she does or
+     feels (for example that she fights her desires, or that she will feel lonely
+     today); ask in a way that is true whoever she is.
+   - Use everyday words. Say living being, not creature. Prefer a plain verb to
+     an abstract noun.
+   - One idea, in 20 words or fewer, in a sentence she can take in on one
+     reading. If it needs reading twice, make it simpler: one clause is better
+     than two. Let the wording come from that day's passage; do not fall back on
+     a stock opening such as What happens when.
+   The examples show the register only. Do not reuse their wording.
+
+Rules, and the reason for each:
+- Use only the material below. Do not use your own knowledge of the Gita or of any
+  commentary. Every claim must be traceable to the verse or the passage, because
+  the lesson promises exactly that.
+- Report; do not inspire. No advice, no telling her how to feel, no praise of the
+  text. Warmth comes from plainness.
+- If you use a Sanskrit term, give its meaning in the same sentence.
+- what_it_means and the thought must not mention the learner. The question may
+  address her as "you" but must not assume anything about her life and must
+  not instruct.
+- Do not use double quotation marks. Apostrophes are fine.
+- Never use these words or phrases: journey, unlock, empower, transform, awaken,
+  manifest, secret, ancient wisdom, life-changing, unleash.
+- Short sentences. No lists.
+
+VERSE ({refs}), translated by {translator}:
+{translation}
+
+WORD MEANINGS:
+{word_meanings}
+
+TEACHER'S PASSAGE (condensed; empty if none):
+{teacher}

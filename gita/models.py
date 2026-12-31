@@ -205,6 +205,9 @@ class LessonRecord(Record):
     # His point in one generated line, shown before the question (mvp_spec section 2).
     # Empty on verse-led lessons and on records written before 2026-12-29.
     thought: str = ""
+    # One generated line saying what this stretch of the talk is about, shown at the
+    # top. Empty when the judge did not confirm it, and on records before 2026-12-31.
+    about: str = ""
     question: NonEmpty
     teacher: TeacherPassage | None
     canon_only: bool

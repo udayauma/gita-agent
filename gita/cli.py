@@ -18,6 +18,7 @@ from gita.compose.talk import TalkPrompts, compose_talk_lesson
 from gita.deliver.mail import Mailer, SmtpMailer
 from gita.deliver.run import DeliveryError, Rendered, deliver_once, notify_failure
 from gita.deliver.store import LessonStore, LocalObjectStore, ObjectStore, gcs_store, sync_down
+from gita.deliver.welcome import WELCOME_KEY, render_welcome, send_welcome
 from gita.evals.faithfulness import (
     JudgeError,
     LessonFaithfulness,
@@ -32,6 +33,7 @@ from gita.evals.models import (
     fetch_catalogue,
     in_use_problems,
 )
+from gita.evals.question import doubt_about_opening_line, doubt_about_question
 from gita.evals.report import (
     compare_with_baseline,
     describe_report,
@@ -327,12 +329,20 @@ class TalkSetup:
         self._judge_prompt = (
             folder / f"judge_faithfulness_{manifest.evaluation.judge_prompt_version}.txt"
         ).read_text(encoding="utf-8")
+        self._question_judge_prompt = (
+            folder / f"judge_question_{manifest.evaluation.question_judge_prompt_version}.txt"
+        ).read_text(encoding="utf-8")
+        self._about_judge_prompt = (
+            folder / f"judge_about_{manifest.evaluation.about_judge_prompt_version}.txt"
+        ).read_text(encoding="utf-8")
         self._titles = {video.video_id: video.title for video in manifest.videos}
 
     def missing_clips(self, number: int) -> list[str]:
         return [i for i in self.sequence.lesson(number).segment_ids if i not in self._segments]
 
     def _related(self, segment_ids: Sequence[str]) -> VerseRef | None:
+        if not self.manifest.retrieval.suggest_verses:
+            return None
         found = related_verse(
             segment_ids,
             corpus=self._corpus,
@@ -364,6 +374,20 @@ class TalkSetup:
                 condensation=condensed,
                 thought=thought,
                 prompt_template=self._judge_prompt,
+                judge=self._judge,
+            ),
+            # The opening line describes his talk, so it is checked against the clips.
+            about_check=lambda about, condensed: doubt_about_opening_line(
+                source_clips=self.source_clips(number),
+                line=about,
+                prompt_template=self._about_judge_prompt,
+                judge=self._judge,
+            ),
+            question_check=lambda thought, question, condensed: doubt_about_question(
+                passage=condensed,
+                thought=thought,
+                question=question,
+                prompt_template=self._question_judge_prompt,
                 judge=self._judge,
             ),
         )
@@ -645,6 +669,8 @@ def _deliver(
             password=env["GITA_SMTP_PASSWORD"],
         )
     )
+    if args.welcome:
+        return _welcome(args, mailer, bucket, open_bucket)
     # Until the configured date is known, a failure notice is dated by the machine's
     # clock. Everything from here on that can fail is inside the reporting below.
     today = date.today()
@@ -690,6 +716,47 @@ def _deliver(
     if args.dry_run and printed:
         print()
         print(printed[-1])
+    return 0
+
+
+def _welcome(
+    args: argparse.Namespace,
+    mailer: Mailer,
+    bucket: str,
+    open_bucket: Callable[[str], ObjectStore],
+) -> int:
+    """Send the one-time welcome. With --dry-run, print it and send or save nothing."""
+    try:
+        today = _today(os.environ.get("GITA_TIMEZONE", "America/New_York"), args.date)
+        manifest = read_manifest(args.pack_dir / "manifest.json")
+        sequence = read_sequence(sequence_path(args.pack_dir))
+        rendered = render_welcome(
+            (args.pack_dir / "welcome.txt").read_text(encoding="utf-8"),
+            teacher=manifest.teacher,
+            honorific=manifest.teacher_honorific,
+            total_lessons=str(len(sequence.lessons)),
+        )
+        objects: ObjectStore = (
+            LocalObjectStore(args.store_dir) if args.store_dir else open_bucket(bucket)
+        )
+        outcome = send_welcome(
+            store=objects, mailer=mailer, rendered=rendered, today=today, dry_run=args.dry_run
+        )
+    except Exception as error:
+        print(f"deliver: the welcome FAILED ({type(error).__name__}: {error})")
+        return 1
+    print(f"deliver: welcome: {outcome} (recorded as {WELCOME_KEY})")
+    if outcome == "unconfirmed":
+        print(
+            "deliver: an earlier run began sending the welcome and did not confirm it. "
+            f"Check the inbox; to send it again, delete {WELCOME_KEY} from the store."
+        )
+        return 1
+    if args.dry_run:
+        print()
+        print(f"Subject: {rendered.subject}")
+        print()
+        print(rendered.text)
     return 0
 
 
@@ -781,6 +848,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     deliver.add_argument(
         "--dry-run", action="store_true", help="compose and print; send and save nothing"
+    )
+    deliver.add_argument(
+        "--welcome",
+        action="store_true",
+        help="send the one-time welcome instead of a lesson; it is never sent twice",
     )
     deliver.set_defaults(run=_deliver)
 
