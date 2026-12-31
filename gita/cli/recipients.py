@@ -39,7 +39,7 @@ def _recipients(args: argparse.Namespace) -> int:
             print(f"recipients: {len(reviewers)} reviewer(s)")
             for reviewer in reviewers:
                 name = reviewer.name or "(no name)"
-                print(f"  {name}  {masked(reviewer.email)}  {reviewer.added_on}")
+                print(f"  {name}  {masked(reviewer.email)}  {reviewer.role}  {reviewer.added_on}")
     except RecipientError as error:
         print(f"recipients: {error}")
         return 1

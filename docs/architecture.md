@@ -109,7 +109,8 @@ steps:
 5. **Record and advance.** Write the lesson record, then move the position
    forward.
 6. **Reviewers.** If the owner has registered reviewers, each is sent a
-   welcome (once) and the same lesson with a note inviting feedback. One
+   welcome (once) and the same lesson, with one line at the top saying it
+   comes to them as a reviewer and a note at the foot inviting feedback. One
    who cannot be reached is reported to the owner; the learner's lesson is
    already sent and saved by then.
 
@@ -117,7 +118,31 @@ Before step 1 the job **collects feedback**: it reads unread mail in the
 sending account, stores replies from the learner and registered reviewers
 in the private bucket against the lesson, and forwards a reviewer's reply
 to the owner. Mail from anyone else is left as it was. If the mailbox
-cannot be read, the lesson goes ahead.
+cannot be read, the lesson goes ahead. Each stored reply says who it is
+from by name and by a short code made from the address, never by the
+address itself.
+
+On Sundays, after step 6 and whether or not a lesson went out (even when
+the lesson could not be prepared at all), the job
+sends the owner a **weekly summary** (M-21): for each reviewer, how many
+replies came in the last seven days and on which lessons, or that there
+were none, and whether a reminder is possible. It is recorded in the
+bucket before it is sent, so it goes at most once a Sunday. If it cannot
+be built or sent, the job says so in one line and nothing else changes.
+
+A **reminder** (M-22) is not part of the daily run. It goes to one
+reviewer only when the owner asks, by running the job with `--remind` and
+the person's name. The job first collects feedback from the mailbox, so
+a reply that has just arrived counts, then sends that one short note and
+no lesson. It refuses if the person replied or was reminded in the last
+fourteen days, or if two reminders have gone since their last reply. It
+also refuses when it cannot be sure: the mailbox or a stored record could
+not be read. Each reminder is recorded in the bucket before it is sent,
+so it cannot go twice; one whose sending failed part-way counts as sent
+until a person has checked. How many reminders someone has had is counted
+from those records each time, not kept as a number that could go stale.
+The same rule, in one place in the code (`gita/deliver/followup.py`), tells the
+summary what to say.
 
 If a stretch of talk holds no teaching (an invocation, closing
 formalities), the job steps past it to the next lesson and does not pad
@@ -154,6 +179,8 @@ Mananam (Reflection) and Nididhyasanam (Contemplation).
 | The welcome | One email to each person, sent once, explaining where the Gita comes from and how a lesson is laid out |
 | The lesson for reviewers | The same email with a note inviting feedback, to each registered reviewer |
 | Stored feedback | Each written reply from the learner or a reviewer, one object per reply |
+| The weekly summary | One short email to the owner on Sundays: who replied, on which lessons, who was quiet, and whether a reminder is possible |
+| A reminder, on request | One short note to one reviewer, sent only when the owner asks and only if the rules allow it that day |
 | One lesson record a day | What was sent, and which clips, verses, model and prompt version produced it. Written once and never changed. |
 | A lesson's sources, on request | `gita explain <date>` reads that day's lesson record and prints where it came from: each clip's ID, times, link, Telugu and English, then what was sent. It reads only; it calls no model and writes nothing. |
 | The position | A lesson number from 1 to 181, moved forward after each send |
@@ -197,7 +224,7 @@ request cannot merge while they fail.
 | Kind | Where | Count on 2026-12-31 | What it protects |
 |---|---|---|---|
 | Fidelity tests | `tests/fidelity/` | 60 | The promises the owner holds: verses are copied byte for byte (M-5); his content comes only from stored clips (M-7); generated parts are labelled and validated (M-8); no transcript text is in the repository (M-13). Changing or loosening one needs the owner's decision. |
-| Unit tests | `tests/unit/` | 511 | Everything else: ingestion, the canon, grouping, composing, rendering, delivery, the welcome, evaluation reports and the command line. |
+| Unit tests | `tests/unit/` | 581 | Everything else: ingestion, the canon, grouping, composing, rendering, delivery, the welcome, reviewers and following up with them, evaluation reports and the command line. |
 
 Alongside them the same workflow runs `ruff` (style and common mistakes)
 and `mypy` in strict mode (types).
@@ -258,7 +285,7 @@ the monthly run. Today each is started by hand.
 | Transcript clips | Private bucket, and a git-ignored `data/` folder on the operator's machine | Never |
 | Canon and embeddings | Private bucket, and `data/` locally | No; rebuilt when needed |
 | Position and lesson records | Private bucket | No |
-| Reviewers' addresses, welcome records and feedback | Private bucket (`recipients.json`, `welcome/`, `feedback/`) | Never |
+| Reviewers' addresses, welcome records, feedback, and the record of each weekly summary and reminder | Private bucket (`recipients.json`, `welcome/`, `feedback/`, `summaries/`, `reminders/`) | Never |
 | The mail password | Google Secret Manager, readable only by the job's service account | No |
 
 The teacher's words are his. They are kept privately for the owner's study

@@ -29,6 +29,7 @@ from html.parser import HTMLParser
 from typing import Any, Protocol
 
 from gita.deliver.mail import Mailer
+from gita.deliver.recipients import person_id
 from gita.deliver.store import AlreadyExists, ObjectStore
 from gita.models import Record
 
@@ -142,6 +143,9 @@ def collect_feedback(
     later run and nothing is done twice: the reply is stored; a reviewer's reply is
     forwarded to the owner and the record marked as forwarded; the message is marked
     as read. The owner's own replies are stored and not sent back to her.
+
+    Each record says who it is from by name and by person id (``person``), never by
+    address.
     """
     started = clock()
     stored = ignored = failed = 0
@@ -166,6 +170,7 @@ def collect_feedback(
                 record: dict[str, Any] = {
                     "received_on": today.isoformat(),
                     "from": name,
+                    "person": person_id(sender),
                     "sender_verified": message.verified,
                     "lesson_no": lesson_number(message.subject),
                     "subject": message.subject[:200],

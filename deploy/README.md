@@ -145,6 +145,35 @@ From the next daily run a new reviewer receives the welcome and then the day's l
 Their written replies to a lesson are collected from the sending mailbox each morning,
 stored under `feedback/` in the bucket, and forwarded to the learner's address.
 
+On Sundays the job also emails the learner's address a short summary of who replied
+that week. Nothing needs to be run for it.
+
+A reminder goes to a reviewer only when the owner asks for one. Run the job with the
+argument pair `--remind`, `WHO` (as two entries in `args`), where `WHO` is the
+reviewer's registered name or their address. It first reads the sending mailbox, as
+the morning run does, so that a reply which has just arrived is counted. Then it sends
+that person one short note and no lesson. Add `--dry-run` as a third entry to print the
+note and see whether it would be allowed, without sending anything; a dry run does not
+read the mailbox, so it cannot know of a reply that has not been collected yet.
+
+```
+curl -s -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "Content-Type: application/json" \
+  "https://run.googleapis.com/v2/projects/$PROJECT/locations/$REGION/jobs/gita-daily:run" \
+  -d '{"overrides":{"containerOverrides":[{"args":["--remind","Akka"]}]}}'
+```
+
+The job refuses, and says why, if that person replied or was reminded in the last
+fourteen days, or if two reminders have already gone since their last reply. It also
+refuses if it cannot be sure: the mailbox could not be read through, or a stored reply
+or reminder record could not be read.
+
+Each reminder is recorded in the bucket before it is sent
+(`reminders/<person code>/<date>.json`), so it cannot go twice. If the send fails
+part-way, the job says the note may or may not have gone, and sends that person nothing
+more for fourteen days. Ask them, or look in the sending account's sent mail. Only if
+it did not arrive, and you want to try again sooner, delete that one record.
+
 ## Where things are kept
 
 | What | Where |

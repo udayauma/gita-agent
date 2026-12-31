@@ -258,7 +258,12 @@ def talk_workspace(preview_workspace: Path, tmp_path: Path) -> tuple[Path, Path]
     pack = tmp_path / "pack"
     (pack / "prompts").mkdir(parents=True)
     (pack / "manifest.json").write_text((PACK_DIR / "manifest.json").read_text())
-    for name in ("welcome.txt", "reviewer_note.txt"):
+    for name in (
+        "welcome.txt",
+        "reviewer_note.txt",
+        "reviewer_banner.txt",
+        "reviewer_reminder.txt",
+    ):
         (pack / name).write_text((PACK_DIR / name).read_text(encoding="utf-8"))
     for prompt in (PACK_DIR / "prompts").glob("*.txt"):
         (pack / "prompts" / prompt.name).write_text(prompt.read_text(encoding="utf-8"))
@@ -525,6 +530,7 @@ def test_a_registered_reviewer_gets_a_welcome_then_each_lesson_and_can_reply(
     assert recipients("list") == 0
     out = capsys.readouterr().out
     assert "added Akka (s***@example.com)" in out and "1 reviewer(s)" in out
+    assert "  Akka  s***@example.com  reviewer  " in out
     assert "already receives or sends" in out
     assert reviewer not in out
 
@@ -538,6 +544,11 @@ def test_a_registered_reviewer_gets_a_welcome_then_each_lesson_and_can_reply(
     learner, welcome, reviewed = SentMail.messages
     assert "You are receiving this as a reviewer" not in learner["text"]
     assert "You are receiving this as a reviewer" in reviewed["text"]
+    # A reviewer's copy opens with a line saying why it has come; the learner's does not.
+    assert reviewed["text"].startswith("Sent to you as a reviewer, at Udaya's invitation.")
+    assert reviewed["html"].index("Sent to you as a reviewer") < reviewed["html"].index("<h2")
+    assert "Sent to you as a reviewer" not in learner["text"] + learner["html"]
+    assert "Sent to you as a reviewer" not in welcome["text"] + welcome["html"]
     assert "Giving feedback" in welcome["text"]
 
     # A run that finds the lesson already sent sends nothing more to anyone.
@@ -568,6 +579,392 @@ def test_a_registered_reviewer_gets_a_welcome_then_each_lesson_and_can_reply(
     # The invented sequence has one lesson, so the second day sends no lesson: only
     # her feedback is forwarded, and nothing more goes to the reviewer.
     assert subjects == [("learner@example.com", "Feedback on lesson 1 from Akka")]
+
+
+SUMMARY = "Gita Sadhana: this week's feedback"
+REMINDER = "A gentle note from Gita Sadhana"
+AKKA = "sister.reviewer@example.com"
+
+
+def add_reviewer(workspace: Path, store: Path, address: str = AKKA, name: str = "Akka") -> None:
+    words = ["recipients", "add", address, "--name", name, "--store-dir", str(store)]
+    assert main(["--data-dir", str(workspace), *words]) == 0
+
+
+def test_on_a_sunday_the_owner_gets_one_summary_whether_or_not_a_lesson_goes(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+    # Saturday: the lesson, and no summary.
+    assert deliver(workspace, pack, store, "--date", "2027-01-02") == 0
+    assert "weekly summary" not in capsys.readouterr().out
+    assert SUMMARY not in [m["subject"] for m in SentMail.messages]
+    assert not (store / "summaries").exists()
+
+    from gita.deliver.feedback import Incoming
+
+    NoNewMail.waiting = [Incoming(uid="1", sender=AKKA, subject="Re: Gita lesson 1", verified=True)]
+    before = len(SentMail.messages)
+    # Sunday, on a dry run: nothing is sent or recorded.
+    assert deliver(workspace, pack, store, "--date", "2027-01-03", "--dry-run") == 0
+    assert len(SentMail.messages) == before and not (store / "summaries").exists()
+
+    # Sunday: the invented sequence is finished, so no lesson goes, and the summary does.
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, "--date", "2027-01-03") == 0
+    assert "weekly summary: sent" in capsys.readouterr().out
+    assert [(m["to"], m["subject"]) for m in SentMail.messages[before:]] == [
+        ("learner@example.com", "Feedback on lesson 1 from Akka"),
+        ("learner@example.com", SUMMARY),
+    ]
+    text = SentMail.messages[-1]["text"]
+    # The reply collected that morning is already counted.
+    assert "Akka (reviewer)\n  1 reply this week, on lesson 1.\n" in text
+    assert text.endswith("A reminder goes out only if you ask for one.\n")
+    assert AKKA not in text and SentMail.messages[-1]["html"] is None
+    assert (store / "summaries" / "2027-01-03.json").exists()
+
+    # The job runs again that Sunday: no second summary.
+    assert deliver(workspace, pack, store, "--date", "2027-01-03") == 0
+    assert "weekly summary: already_sent" in capsys.readouterr().out
+    assert [m["subject"] for m in SentMail.messages].count(SUMMARY) == 1
+
+
+def test_the_summary_comes_after_the_lesson_and_names_a_quiet_reviewer(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+    assert deliver(workspace, pack, store, "--date", "2027-01-03") == 0
+    assert [m["subject"] for m in SentMail.messages] == [
+        "Gita lesson 1",
+        "Welcome to Gita Sadhana",
+        "Gita lesson 1",
+        SUMMARY,
+    ]
+    assert (
+        "Akka (reviewer)\n  No reply yet.\n  A reminder can be sent now.\n"
+        in (SentMail.messages[-1]["text"])
+    )
+
+
+def test_no_summary_when_nobody_is_a_reviewer(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    assert deliver(workspace, pack, store, "--date", "2027-01-03") == 0
+    assert [m["subject"] for m in SentMail.messages] == ["Gita lesson 1"]
+    assert "weekly summary" not in capsys.readouterr().out
+    assert not (store / "summaries").exists()
+
+
+@pytest.mark.parametrize("stage", ["build", "send"])
+def test_a_summary_that_fails_does_not_stop_the_lesson(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    stage: str,
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+    if stage == "build":
+
+        def broken(**kwargs: object) -> str:
+            raise RuntimeError("it broke")
+
+        monkeypatch.setattr(deliver_cli, "send_weekly_summary", broken)
+    else:
+        working = SentMail.send
+
+        def choosy(self: SentMail, *, subject: str, text: str, html: str | None = None) -> str:
+            if subject == SUMMARY:
+                raise RuntimeError("it broke")
+            return working(self, subject=subject, text=text, html=html)
+
+        monkeypatch.setattr(SentMail, "send", choosy)
+    assert deliver(workspace, pack, store, "--date", "2027-01-03") == 0
+    out = capsys.readouterr().out
+    assert "2027-01-03: sent, lesson 1" in out and "reviewers: 1 of 1 reached" in out
+    assert "the weekly summary was not sent (RuntimeError)" in out
+    assert "it broke" not in out
+    assert (store / "lessons" / "2027-01-03.json").exists()
+    assert SUMMARY not in [m["subject"] for m in SentMail.messages]
+
+
+def test_a_lesson_that_fails_on_a_sunday_still_leaves_the_owner_her_summary(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+
+    def fail(self: object, number: int, day: object) -> None:
+        raise RuntimeError("the model is away")
+
+    monkeypatch.setattr(setup_cli.TalkSetup, "compose", fail)
+    assert deliver(workspace, pack, store, "--date", "2027-01-03") == 1
+    assert "weekly summary: sent" in capsys.readouterr().out
+    assert SentMail.messages[-1]["subject"] == SUMMARY
+
+
+@pytest.mark.parametrize("broken", ["the lesson's data", "the bucket's files"])
+def test_the_sunday_summary_still_goes_when_the_lesson_cannot_be_prepared(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    broken: str,
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+    from gita.deliver.feedback import Incoming
+
+    NoNewMail.waiting = [Incoming(uid="1", sender=AKKA, subject="Re: Gita lesson 1", verified=True)]
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise FileNotFoundError("embeddings/passages.json")
+
+    if broken == "the lesson's data":
+        monkeypatch.setattr(deliver_cli, "TalkSetup", fail)
+        assert deliver(workspace, pack, store, "--date", "2027-01-03") == 1
+    else:
+        monkeypatch.setattr(deliver_cli, "sync_down", fail)
+        args = build_parser().parse_args(
+            ["--data-dir", str(workspace), "deliver", "--date", "2027-01-03"]
+            + ["--pack-dir", str(pack), "--project", "p", "--bucket", "a-bucket"]
+        )
+        assert deliver_cli._deliver(args, open_bucket=lambda name: LocalObjectStore(store)) == 1
+    out = capsys.readouterr().out
+    assert "FAILED for 2027-01-03: could not prepare the run" in out
+    assert "weekly summary: sent" in out
+    assert [m["subject"] for m in SentMail.messages] == [
+        "Gita lesson not sent on 2027-01-03",
+        "Feedback on lesson 1 from Akka",
+        SUMMARY,
+    ]
+    # The reply waiting that morning was still filed, so the summary counts it.
+    assert "Akka (reviewer)\n  1 reply this week, on lesson 1.\n" in SentMail.messages[-1]["text"]
+    assert not (store / "lessons").exists()
+
+    # The same failure on a dry run, or when sending a lesson again, sends no summary.
+    if broken == "the lesson's data":
+        sent = len(SentMail.messages)
+        for extra in ("--dry-run", "--resend=1"):
+            assert deliver(workspace, pack, store, "--date", "2027-01-10", extra) == 1
+        assert SUMMARY not in [m["subject"] for m in SentMail.messages[sent:]]
+    assert sorted(p.name for p in (store / "summaries").iterdir()) == ["2027-01-03.json"]
+
+
+def test_a_run_that_cannot_even_tell_the_date_sends_no_summary(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+    assert deliver(workspace, pack, store, "--date", "next sunday") == 1
+    out = capsys.readouterr().out
+    assert "could not prepare the run" in out and "weekly summary" not in out
+
+
+def test_remind_sends_one_note_to_one_reviewer_and_never_a_lesson(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+    add_reviewer(workspace, store, "second.reviewer@example.com", "Ravi")
+    calls: list[int] = []
+    monkeypatch.setattr(
+        setup_cli.TalkSetup, "compose", lambda self, number, day: calls.append(number)
+    )
+    opened: list[str] = []
+
+    class Mailbox(NoNewMail):
+        def __init__(self, *, address: str, password: str) -> None:
+            opened.append(address)
+
+    monkeypatch.setattr(deliver_cli, "ImapInbox", Mailbox)
+    capsys.readouterr()
+
+    # A dry run prints the note and the verdict, and changes nothing.
+    listed = (store / "recipients.json").read_text()
+    assert deliver(workspace, pack, store, "--remind", "AKKA", "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "a reminder to Akka would be allowed; a dry run sends nothing" in out
+    assert "new replies in the mailbox were not checked on this dry run" in out
+    assert opened == [] and not (store / "reminders").exists()
+    assert f"Subject: {REMINDER}" in out and "There is no obligation" in out
+    assert SentMail.messages == [] and (store / "recipients.json").read_text() == listed
+
+    assert deliver(workspace, pack, store, "--remind", "akka", "--date", "2027-01-05") == 0
+    out = capsys.readouterr().out
+    assert "reminder sent to Akka; recorded on 2027-01-05" in out and AKKA not in out
+    [note] = SentMail.messages
+    assert (note["to"], note["subject"], note["html"]) == (AKKA, REMINDER, None)
+    assert "is plenty" in note["text"]
+    # The mailbox was read first, and the reminder is recorded by itself.
+    assert opened == ["sender@example.com"]
+    [record] = (store / "reminders").rglob("*.json")
+    assert record.name == "2027-01-05.json" and '"state": "sent"' in record.read_text()
+    assert (store / "recipients.json").read_text() == listed
+
+    # Asked again too soon: refused, in one plain line, by name or by address.
+    for who in ("Akka", AKKA):
+        assert deliver(workspace, pack, store, "--remind", who, "--date", "2027-01-18") == 1
+        out = capsys.readouterr().out
+        assert "no reminder sent to Akka: a reminder went on 2027-01-05" in out
+        assert AKKA not in out
+    assert (
+        deliver(workspace, pack, store, "--remind", "Akka", "--date", "2027-01-18", "--dry-run")
+        == 0
+    )
+    assert "would be refused: a reminder went on 2027-01-05" in capsys.readouterr().out
+
+    assert deliver(workspace, pack, store, "--remind", "Someone") == 1
+    assert "no reminder sent: nobody registered as a reviewer matches" in capsys.readouterr().out
+
+    assert len(SentMail.messages) == 1 and calls == []
+    assert not (store / "lessons").exists() and not (store / "state.json").exists()
+    assert not (store / "summaries").exists() and not (store / "feedback").exists()
+
+
+def test_a_reply_that_arrived_since_the_morning_holds_the_reminder_back(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+    from gita.deliver.feedback import Incoming
+
+    # Nothing is stored yet: her reply is still unread in the mailbox.
+    NoNewMail.waiting = [Incoming(uid="1", sender=AKKA, subject="Re: Gita lesson 1", verified=True)]
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, "--remind", "Akka", "--date", "2027-01-05") == 1
+    out = capsys.readouterr().out
+    assert "feedback: 1 stored" in out
+    assert "no reminder sent to Akka: they replied on 2027-01-05" in out
+    assert [m["subject"] for m in SentMail.messages] == ["Feedback on lesson 1 from Akka"]
+    assert NoNewMail.marked == ["1"] and not (store / "reminders").exists()
+
+
+@pytest.mark.parametrize("trouble", ["closed", "one fails", "too many"])
+def test_no_reminder_goes_when_the_mailbox_cannot_be_read_through(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    trouble: str,
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+    from gita.deliver import feedback
+    from gita.deliver.feedback import Incoming
+
+    def waiting(count: int) -> list[Any]:
+        return [
+            Incoming(uid=str(n), sender=AKKA, subject="Re: Gita lesson 1", message_id=f"<{n}@m>")
+            for n in range(count)
+        ]
+
+    if trouble == "closed":
+
+        def closed(**kwargs: object) -> object:
+            raise RuntimeError("could not open the mailbox")
+
+        monkeypatch.setattr(deliver_cli, "ImapInbox", closed)
+    elif trouble == "one fails":
+        NoNewMail.waiting = waiting(1)
+
+        def unreadable(self: object, uid: str) -> str:
+            raise RuntimeError("the message would not open")
+
+        monkeypatch.setattr(NoNewMail, "text", unreadable)
+    else:
+        NoNewMail.waiting = waiting(feedback.MAX_FILED + 1)
+        # Dated long ago, so that only the unfinished pass can be what refuses.
+        monkeypatch.setattr(deliver_cli, "collect_feedback", _collect_as_of_last_year)
+    assert deliver(workspace, pack, store, "--remind", "Akka", "--date", "2027-01-05") == 1
+    out = capsys.readouterr().out
+    assert "no reminder sent: new replies in the mailbox could not all be checked" in out
+    if trouble == "closed":
+        assert "feedback was not collected (RuntimeError); no reminder is sent" in out
+    assert REMINDER not in [m["subject"] for m in SentMail.messages]
+    assert not (store / "reminders").exists()
+
+
+def _collect_as_of_last_year(**kwargs: Any) -> Any:
+    from datetime import date
+
+    from gita.deliver.feedback import collect_feedback
+
+    return collect_feedback(**{**kwargs, "today": date(2026, 1, 1)})
+
+
+def test_remind_is_refused_after_a_recent_reply_and_the_learner_is_never_reminded(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+    from gita.deliver.feedback import Incoming
+
+    NoNewMail.waiting = [Incoming(uid="1", sender=AKKA, subject="Re: Gita lesson 1", verified=True)]
+    assert deliver(workspace, pack, store, "--date", "2027-01-04") == 0
+    sent = len(SentMail.messages)
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, "--remind", "Akka", "--date", "2027-01-10") == 1
+    assert "no reminder sent to Akka: they replied on 2027-01-04" in capsys.readouterr().out
+    assert deliver(workspace, pack, store, "--remind", "learner@example.com") == 1
+    assert "nobody registered" in capsys.readouterr().out
+    assert len(SentMail.messages) == sent
+    assert deliver(workspace, pack, store, "--remind", "Akka", "--date", "2027-01-18") == 0
+    assert SentMail.messages[-1]["subject"] == REMINDER
+
+
+def test_a_reminder_that_fails_while_sending_is_not_sent_a_second_time(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+
+    def fail(*args: object, **kwargs: object) -> str:
+        raise RuntimeError("it broke")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(SentMail, "send", fail)
+        assert deliver(workspace, pack, store, "--remind", "Akka", "--date", "2027-01-05") == 1
+    out = capsys.readouterr().out
+    assert "the reminder to Akka failed while being sent (RuntimeError)" in out
+    assert "may or may not have gone; check before trying again" in out
+    assert "it broke" not in out and AKKA not in out
+    # Mail works again, and the owner tries again: nothing goes until she has checked.
+    assert deliver(workspace, pack, store, "--remind", "Akka", "--date", "2027-01-06") == 1
+    out = capsys.readouterr().out
+    assert "begun on 2027-01-05 and never confirmed, so it may or may not have gone" in out
+    assert SentMail.messages == []
+
+
+def test_remind_works_against_the_bucket(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+    add_reviewer(workspace, store)
+    opened: list[str] = []
+
+    def open_bucket(name: str) -> LocalObjectStore:
+        opened.append(name)
+        return LocalObjectStore(store)
+
+    args = build_parser().parse_args(
+        ["--data-dir", str(workspace), "deliver", "--remind", "Akka", "--date", "2027-01-05"]
+        + ["--pack-dir", str(pack), "--project", "p", "--bucket", "a-bucket"]
+    )
+    assert deliver_cli._deliver(args, open_bucket=open_bucket) == 0
+    assert opened == ["a-bucket"]
+    assert [m["subject"] for m in SentMail.messages] == [REMINDER]
+    assert len(list((store / "reminders").rglob("2027-01-05.json"))) == 1
 
 
 def test_reviewers_who_cannot_be_prepared_are_reported_and_the_learner_still_has_her_lesson(

@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 from datetime import date
+from typing import Literal
 
 from pydantic import Field, field_validator
 
@@ -45,6 +46,8 @@ class Recipient(Record):
     email: str = Field(min_length=3)
     name: str = ""
     added_on: date
+    # What the person is to the service. Reviewers are the only kind so far.
+    role: Literal["reviewer"] = "reviewer"
 
     @field_validator("email")
     @classmethod

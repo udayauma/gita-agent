@@ -125,11 +125,11 @@ used. Say what happened and what is needed from her.
 | `gita/sequence` | Groups a talk's clips into lessons and checks every clip is placed once, in order |
 | `gita/retrieval` | Embeddings and in-memory matching of verses to passages; no vector database |
 | `gita/compose` | Model calls for the generated parts, validation, and rendering to text and HTML |
-| `gita/deliver` | The daily run: send once, mail, the welcome, position and lesson records, reviewers, and feedback collected from replies |
+| `gita/deliver` | The daily run: send once, mail, the welcome, position and lesson records, reviewers, feedback collected from replies, the owner's weekly summary and a reminder on her word |
 | `gita/evals` | The faithfulness suite, the judge's checks on the question and opening line, reports and drift, the model watch |
 | `gita/cli` | The `gita` command: one file per command group (`canon`, `ingest`, `retrieval`, `lesson`, `sequence`, `deliver`, `recipients`, `models`, `evals`, `explain`); `parser.py` puts them together and `setup.py` holds what they share |
 | `gita/models.py` | The record shapes shared by all modules |
-| `packs/` | One pack: manifest (video IDs, model names, settings), prompts, lesson sequence, welcome text |
+| `packs/` | One pack: manifest (video IDs, model names, settings), prompts, lesson sequence, welcome text, and the notes sent to reviewers |
 | `tests/fidelity` | The protected tests for M-5, M-7, M-8 and M-13 |
 | `tests/unit` | Everything else, one file per module; `tests/support` holds invented fixtures |
 
