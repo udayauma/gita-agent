@@ -59,22 +59,33 @@ pytest
 
 ## What needs the owner's go-ahead
 
-Ask first, and wait for a yes:
-
-- Changing `docs/mvp_spec.md` or the fidelity tests.
-- Anything that spends real money or reaches the outside world: a full ingestion run,
-  a deploy, turning on or changing a schedule, sending email to anyone.
-- Deleting anything that cannot be recreated.
-- Force-pushing, or pushing directly to `main`.
+Set by the owner on 2026-12-31 (`docs/mvp_spec.md` section 9.4).
 
 No need to ask:
 
-- Pushing feature branches and opening pull requests.
-- Merging a routine pull request once CI is green and the review findings are fixed or
-  answered, when it touches nothing in the list above.
+- Pushing feature branches, opening pull requests, and merging one once CI is green
+  and the review findings are fixed or answered. This includes a change to
+  `docs/mvp_spec.md` that records a decision the owner made in conversation; quote her
+  decision in the pull request.
+- Redeploying the daily job after a merge, followed by a dry run that composes a
+  lesson (`deploy/README.md`, "Redeploying after a merge").
+- Evaluations and sample lessons that cost under about a dollar.
+- Sending a lesson again to the owner's own inbox.
+- Starting parallel agents on independent tasks.
 
-Also reach out whenever the owner's judgement is the point: a gap in the spec, a
-surprising result, a trade-off between requirements.
+Ask first, and wait for a yes:
+
+- Loosening or deleting a fidelity test, or a spec change that is your idea and not her
+  decision.
+- Sending email to anyone but the owner, registering a new recipient, or changing the
+  schedule.
+- A full ingestion or re-transcription, or any spend above about five dollars.
+- Deleting anything that cannot be recreated, force-pushing, pushing directly to
+  `main`, or changing access permissions and secrets.
+
+Gather what needs her and bring it at a milestone, in place of single questions. Reach
+out sooner whenever her judgement is the point: a gap in the spec, a surprising result,
+a trade-off between requirements.
 
 ## How work flows
 
@@ -122,4 +133,6 @@ used. Say what happened and what is needed from her.
 | `tests/fidelity` | The protected tests for M-5, M-7, M-8 and M-13 |
 | `tests/unit` | Everything else, one file per module; `tests/support` holds invented fixtures |
 
-Deployment steps are in `deploy/README.md`. Nothing there is run without the owner's yes.
+Deployment steps are in `deploy/README.md`. A first deployment, a schedule change and
+anything touching secrets or permissions need the owner's yes; a redeploy after a merge
+does not.
