@@ -4,15 +4,29 @@ from typing import Any
 
 import pytest
 
-from gita import __version__, cli
+from gita import __version__
 from gita.canon import build_snapshot
 from gita.canon.loader import write_snapshot
-from gita.cli import main
+from gita.cli import build_parser, main
+from gita.cli import deliver as deliver_cli
+from gita.cli import evals as evals_cli
+from gita.cli import ingest as ingest_cli
+from gita.cli import lesson as lesson_cli
+from gita.cli import models as models_cli
+from gita.cli import retrieval as retrieval_cli
+from gita.cli import sequence as sequence_cli
+from gita.cli import setup as setup_cli
 from gita.deliver.store import LocalObjectStore, sync_down
 from gita.ingest.pipeline import read_manifest, write_segments
 from gita.models import Segment, VerseRef
 from gita.retrieval.embed import EmbeddingSet
 from tests.support.canon_source import TRANSLATOR, write_source
+
+# A stand-in only takes effect in the module that looks the name up, so each one is put
+# in every command module that uses it.
+VERTEX_CLIENT_USERS = (ingest_cli, retrieval_cli, lesson_cli, sequence_cli, setup_cli, evals_cli)
+GENERATOR_USERS = (lesson_cli, sequence_cli, setup_cli, evals_cli)
+MAILER_USERS = (deliver_cli, setup_cli)
 
 
 def test_no_arguments_prints_help_and_succeeds(capsys: pytest.CaptureFixture[str]) -> None:
@@ -83,8 +97,9 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         [invented_segment(1, "2.47"), invented_segment(2)],
         tmp_path / "segments" / f"{FIRST_VIDEO}.jsonl",
     )
-    monkeypatch.setattr(cli, "vertex_client", lambda project, **kwargs: object())
-    monkeypatch.setattr(cli, "VertexEmbedder", FakeEmbedder)
+    for module in VERTEX_CLIENT_USERS:
+        monkeypatch.setattr(module, "vertex_client", lambda project, **kwargs: object())
+    monkeypatch.setattr(retrieval_cli, "VertexEmbedder", FakeEmbedder)
     FakeEmbedder.calls = 0
     return tmp_path
 
@@ -171,7 +186,8 @@ class FakeGenerator:
 @pytest.fixture
 def preview_workspace(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     main(["--data-dir", str(workspace), "embed", "--project", "p"])
-    monkeypatch.setattr(cli, "VertexGenerator", FakeGenerator)
+    for module in GENERATOR_USERS:
+        monkeypatch.setattr(module, "VertexGenerator", FakeGenerator)
     FakeGenerator.calls = 0
     return workspace
 
@@ -367,8 +383,9 @@ def deliver_workspace(
 ) -> tuple[Path, Path, Path]:
     workspace, pack = talk_workspace
     run_cli(workspace, pack, "sequence", "draft")
-    monkeypatch.setattr(cli, "SmtpMailer", SentMail)
-    monkeypatch.setattr(cli, "ImapInbox", NoNewMail)
+    for module in MAILER_USERS:
+        monkeypatch.setattr(module, "SmtpMailer", SentMail)
+    monkeypatch.setattr(deliver_cli, "ImapInbox", NoNewMail)
     SentMail.messages = []
     NoNewMail.waiting = []
     NoNewMail.marked = []
@@ -465,7 +482,7 @@ def test_deliver_resend_of_a_stretch_with_no_teaching_sends_nothing(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     workspace, pack, store = deliver_workspace
-    monkeypatch.setattr(cli.TalkSetup, "compose", lambda self, number, day: None)
+    monkeypatch.setattr(setup_cli.TalkSetup, "compose", lambda self, number, day: None)
     assert deliver(workspace, pack, store, "--resend", "1") == 0
     assert "holds no teaching" in capsys.readouterr().out
     assert SentMail.messages == []
@@ -485,7 +502,7 @@ def test_deliver_resend_that_fails_reports_it_and_saves_nothing(
         raise RuntimeError("it broke")
 
     if stage == "compose":
-        monkeypatch.setattr(cli.TalkSetup, "compose", fail)
+        monkeypatch.setattr(setup_cli.TalkSetup, "compose", fail)
     else:
         monkeypatch.setattr(SentMail, "send", fail)
     assert deliver(workspace, pack, store, "--resend", "1") == 1
@@ -611,7 +628,7 @@ def test_a_mailbox_that_cannot_be_opened_does_not_hold_up_the_lesson(
     def closed(**kwargs: object) -> object:
         raise RuntimeError("could not open the mailbox")
 
-    monkeypatch.setattr(cli, "ImapInbox", closed)
+    monkeypatch.setattr(deliver_cli, "ImapInbox", closed)
     assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
     out = capsys.readouterr().out
     assert "feedback was not collected (RuntimeError)" in out
@@ -624,7 +641,7 @@ def test_a_system_chosen_verse_is_off_unless_the_pack_turns_it_on(
     workspace, pack, _ = deliver_workspace
     manifest = read_manifest(pack / "manifest.json")
     assert manifest.retrieval.suggest_verses is False
-    setup = cli.TalkSetup(pack, workspace, manifest, "p")
+    setup = setup_cli.TalkSetup(pack, workspace, manifest, "p")
     clips = setup.sequence.lesson(1).segment_ids
     assert setup._related(clips) is None
 
@@ -687,7 +704,8 @@ def test_deliver_reports_failure_with_a_non_zero_exit(
         def generate(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
             raise RuntimeError("model unavailable")
 
-    monkeypatch.setattr(cli, "VertexGenerator", Broken)
+    for module in GENERATOR_USERS:
+        monkeypatch.setattr(module, "VertexGenerator", Broken)
     capsys.readouterr()
     assert deliver(workspace, pack, store, "--date", "2026-12-29") == 1
     assert "FAILED for 2026-12-29" in capsys.readouterr().out
@@ -717,7 +735,7 @@ def test_deliver_from_a_bucket_fetches_data_first(
 ) -> None:
     workspace, pack, store = deliver_workspace
     remote = LocalObjectStore(store)
-    args = cli.build_parser().parse_args(
+    args = build_parser().parse_args(
         [
             "--data-dir",
             str(workspace),
@@ -739,7 +757,7 @@ def test_deliver_from_a_bucket_fetches_data_first(
         return remote
 
     capsys.readouterr()
-    assert cli._deliver(args, open_bucket=open_bucket) == 0
+    assert deliver_cli._deliver(args, open_bucket=open_bucket) == 0
     out = capsys.readouterr().out
     assert opened == ["private-bucket"]
     assert "0 data files fetched from the bucket" in out
@@ -814,7 +832,7 @@ def fake_catalogue(*extra: tuple[str, str]) -> Any:
 
 
 def watch(workspace: Path, pack: Path, store: Path, fetch: Any, *extra: str) -> int:
-    args = cli.build_parser().parse_args(
+    args = build_parser().parse_args(
         [
             "--data-dir",
             str(workspace),
@@ -829,7 +847,7 @@ def watch(workspace: Path, pack: Path, store: Path, fetch: Any, *extra: str) -> 
             *extra,
         ]
     )
-    return cli._models_watch(args, fetch=fetch)
+    return models_cli._models_watch(args, fetch=fetch)
 
 
 def test_models_watch_saves_a_first_copy_then_reports_changes(

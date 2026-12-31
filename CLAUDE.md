@@ -27,6 +27,7 @@ pytest
 
 - `mypy` runs in strict mode over `gita` and `tests` (set in `pyproject.toml`).
 - Tests never call a model or the network. Every model answer in them is scripted.
+  `tests/conftest.py` fails any test that tries to open a connection.
 - Tests that call real services belong in `tests/contract/` behind `GITA_LIVE_TESTS=1`.
   They cost money and never run in CI.
 - These commands cost money or reach the outside world: `gita ingest`, `gita embed`,
@@ -115,7 +116,7 @@ used. Say what happened and what is needed from her.
 | `gita/compose` | Model calls for the generated parts, validation, and rendering to text and HTML |
 | `gita/deliver` | The daily run: send once, mail, the welcome, position and lesson records, reviewers, and feedback collected from replies |
 | `gita/evals` | The faithfulness suite, the judge's checks on the question and opening line, reports and drift, the model watch |
-| `gita/cli.py` | The `gita` command: every subcommand is wired here |
+| `gita/cli` | The `gita` command: one file per command group (`canon`, `ingest`, `retrieval`, `lesson`, `sequence`, `deliver`, `recipients`, `models`, `evals`, `explain`); `parser.py` puts them together and `setup.py` holds what they share |
 | `gita/models.py` | The record shapes shared by all modules |
 | `packs/` | One pack: manifest (video IDs, model names, settings), prompts, lesson sequence, welcome text |
 | `tests/fidelity` | The protected tests for M-5, M-7, M-8 and M-13 |
