@@ -902,6 +902,36 @@ Three things worth keeping.
   when the judge confirms it against his words, and otherwise the
   question stands alone. A prompt asks; a gate decides.
 
+## 2026-12-31 · The first email found three things no test had
+
+The job was deployed and lesson 1 went to the owner's inbox. Within
+minutes she had three objections, and none of them was a bug.
+
+- **Nothing introduced it.** The welcome email was in the September specs
+  and had been cut from the MVP as "deferred". Cutting it looked free on
+  paper. Opening a first lesson cold showed what it was for.
+- **The verse was arbitrary.** The stretch was a general introduction, he
+  names no verse in it, and the system attached 18.78 because it mentions
+  Krishna and Arjuna. The matching had a threshold nobody had tuned, and
+  the hand-check that would have tuned it was still on her to-do list. A
+  feature that depends on a review that has not happened should be off
+  until it has. It is off now: a verse appears only when he names one.
+- **The question could not be followed.** It broke rules that were already
+  in the prompt. Two days earlier the same thing had happened to the
+  thought, and the fix then was a gate, a second model that must confirm
+  it. The question had been left with a prompt alone. Same lesson, learned
+  twice: **a prompt asks; a gate decides.**
+
+The question gate was checked against her 29 ratings before it was
+trusted. It rejected three of the four she had marked poor, including the
+one that was sent, and passed most of what she had marked good. It also
+rejected some good ones, which costs only a rewrite. The comparison is
+rough, because those questions were written without a thought and the
+passages had to be condensed again.
+
+What made the day work was the order: deploy, send one, stop. The
+schedule stayed off until she had read a real email in her own inbox.
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
@@ -947,6 +977,12 @@ grand). Themes, each mapping to entries above:
 12. **Evals are how you answer "should we switch models?"** A catalogue
     with no dates; a judge that found eleven quiet distortions; scorers
     that need calibrating; triggers instead of a daily cron.
+
+13. **Send one, then stop.** The first real email found three product
+    problems in minutes that 484 passing tests and a 99% faithfulness
+    score had not; a deferred feature that turned out to be the front
+    door; an untuned feature that should have been off; a prompt asks, a
+    gate decides, learned a second time.
 
 Open questions for the article: how much of the nuance is specific to a
 solo project with a single owner; what changed once Greptile and the triage

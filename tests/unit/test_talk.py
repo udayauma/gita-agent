@@ -6,7 +6,13 @@ import numpy as np
 import pytest
 
 from gita.compose.lesson import ComposeError
-from gita.compose.render import CONTEMPLATION_LINE, NIDIDHYASANAM, RELATED_LABEL, subject
+from gita.compose.render import (
+    CONTEMPLATION_LINE,
+    GENERATED_MARKER,
+    NIDIDHYASANAM,
+    RELATED_LABEL,
+    subject,
+)
 from gita.compose.talk import VERSES_SHOWN, choose_cited
 from gita.compose.validate import check_paraphrase, check_question, check_thought
 from gita.models import LessonRecord, VerseRef
@@ -214,6 +220,74 @@ class TestComposeTalkLesson:
         )
         assert record.thought == ""
 
+    def test_a_question_the_reader_finds_unclear_is_rewritten(self) -> None:
+        seen: list[tuple[str, str]] = []
+
+        def reader(thought: str, question: str, condensed: str) -> str | None:
+            seen.append((thought, question))
+            return "what friend?" if "friend" in question else None
+
+        generator = ScriptedGenerator(
+            paraphrase(GOOD_STRETCH), question_only("What did a friend say?"), question_only()
+        )
+        record = composed(generator, question_check=reader)
+        assert record.question == GOOD_QUESTION
+        assert seen[0] == ("He says an invented thing about work.", "What did a friend say?")
+        # The rewrite is told what the reader could not follow.
+        assert "what friend?" in generator.prompts[-1]
+
+    def test_a_question_no_reader_passes_is_still_sent_with_its_thought(self) -> None:
+        answers = [question_only() for _ in range(3)]
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), *answers)
+        record = composed(generator, question_check=lambda t, q, c: "unclear")
+        assert (record.thought, record.question) == (GOOD_THOUGHT, GOOD_QUESTION)
+        assert generator.answers == []
+
+    def test_a_question_check_that_fails_does_not_hold_the_lesson(self) -> None:
+        def broken(thought: str, question: str, condensed: str) -> str | None:
+            raise TimeoutError("the judge did not answer")
+
+        generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only())
+        assert composed(generator, question_check=broken).question == GOOD_QUESTION
+
+    def test_the_question_is_not_read_until_the_thought_is_confirmed(self) -> None:
+        asked: list[str] = []
+        generator = ScriptedGenerator(
+            paraphrase(GOOD_STRETCH), *[question_only() for _ in range(3)]
+        )
+        composed(
+            generator,
+            thought_check=lambda t, c: "unsupported",
+            question_check=lambda t, q, c: asked.append(q),
+        )
+        assert asked == []
+
+    def test_the_opening_line_is_kept_when_confirmed(self) -> None:
+        answer = {**question_only(), "about": "He tells an invented story about work."}
+        record = composed(
+            ScriptedGenerator(paraphrase(GOOD_STRETCH), answer), about_check=lambda a, c: None
+        )
+        assert record.about == "He tells an invented story about work."
+        text = as_text(record)
+        assert f"Today's lesson {GENERATED_MARKER}" in text
+        assert text.index(record.about) < text.index("Shravanam")
+
+    def test_an_opening_line_the_judge_doubts_is_left_out(self) -> None:
+        answer = {**question_only(), "about": "He explains why an invented thing happened."}
+        record = composed(
+            ScriptedGenerator(paraphrase(GOOD_STRETCH), answer),
+            about_check=lambda a, c: "unsupported",
+        )
+        assert record.about == ""
+        assert "Today's lesson" not in as_text(record)
+
+    def test_a_missing_or_overlong_opening_line_is_left_out_without_a_rewrite(self) -> None:
+        long = {**question_only(), "about": " ".join(["word"] * 40) + "."}
+        for answer in (question_only(), long):
+            generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), answer)
+            assert composed(generator).about == ""
+            assert generator.answers == []
+
     def test_an_invalid_last_draft_does_not_lose_the_earlier_valid_question(self) -> None:
         bad = question_only("Go on a journey?")
         generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only(), bad, bad)
@@ -316,7 +390,8 @@ class TestRenderTalkLesson:
         assert "<em>" not in as_html(old)
 
     def test_subject_lines(self) -> None:
-        assert subject(self.cited()) == "Gita lesson 7: 2.47"
+        # No verse number in the subject, even when he names one (owner, 2026-12-31).
+        assert subject(self.cited()) == "Gita lesson 7"
         none = composed(ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only()))
         assert subject(none) == "Gita lesson 7"
 

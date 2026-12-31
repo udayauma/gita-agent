@@ -97,8 +97,9 @@ def canon_only_line(honorific: str) -> str:
 
 def subject(record: LessonRecord) -> str:
     if record.verse_source != "subject":
-        shown = ", ".join(str(verse.ref) for verse in record.verses)
-        return f"Gita lesson {record.lesson_no}" + (f": {shown}" if shown else "")
+        # A talk-led lesson is about a stretch of his talk, not a verse, so the subject
+        # carries no verse number; the verse is named inside Shravanam when there is one.
+        return f"Gita lesson {record.lesson_no}"
     first, last = record.verses[0].ref, record.verses[-1].ref
     span = str(first) if first == last else f"{first} to {last.verse}"
     return f"Gita {span}"
@@ -183,8 +184,11 @@ def _sections(
             listening.append(meaning)
     # The link opens the video where the stretch begins, so it leads the listening.
     link = record.teacher.link if record.teacher is not None else ""
+    opening = [Part("", [position])]
+    if record.about:
+        opening.append(Part(f"Today's lesson {GENERATED_MARKER}", [record.about]))
     return [
-        Section("Where we are", [Part("", [position])]),
+        Section("Where we are", opening),
         Section(SHRAVANAM, listening, link=link),
         Section(MANANAM, [_reflection(record)]),
         Section(NIDIDHYASANAM, [Part("", [CONTEMPLATION_LINE])]),

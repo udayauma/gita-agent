@@ -48,6 +48,10 @@ class RetrievalSettings(Record):
     embedding_model_id: str = Field(min_length=1)
     # Centred cosine similarity a passage must reach to be offered without a citation.
     similarity_threshold: float = Field(ge=-1.0, le=1.0)
+    # Whether a talk-led lesson in which he names no verse is given the verse closest
+    # in meaning. Off since 2026-12-31: the owner found the choice arbitrary, and the
+    # threshold was never tuned. A verse is shown only when he names one.
+    suggest_verses: bool = False
 
 
 class CompositionSettings(Record):
@@ -61,6 +65,10 @@ class EvaluationSettings(Record):
     # The judge scores what the writer produced; it must be a different model.
     judge_model_id: str = Field(min_length=1)
     judge_prompt_version: str = Field(min_length=1)
+    # The prompt for the reader's check on the question before a lesson is sent.
+    question_judge_prompt_version: str = "v1"
+    # The prompt for checking the line at the top of a lesson against his clips.
+    about_judge_prompt_version: str = "v1"
     # A fixed set of lessons, so that runs can be compared with one another.
     faithfulness_lessons: tuple[int, ...] = Field(min_length=1)
     # How far the score may fall below the baseline before it counts as drift.

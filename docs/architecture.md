@@ -5,9 +5,9 @@ model writes. This document describes; it does not decide. The requirements
 and the reasons behind them are in [`mvp_spec.md`](mvp_spec.md), and where
 the two disagree the spec is right and this file is out of date.
 
-**Status on 2026-12-30.** The preparation pipeline has been run in full.
-The daily job is built and tested but not deployed: there is no scheduler
-yet and no email has been sent.
+**Status on 2026-12-31.** The preparation pipeline has been run in full.
+The daily job is deployed as a Cloud Run Job and has sent one lesson. No
+schedule is turned on yet.
 
 ## 1. Two halves
 
@@ -73,7 +73,7 @@ flowchart TD
     record["Record and advance<br/>position moves to the next lesson"]:::step
 
     bucket[("Private bucket<br/>position, clips, canon")]:::store
-    judge["Judge model<br/>confirms the thought"]:::outside
+    judge["Judge model<br/>reads thought and question"]:::outside
     inbox["The learner's inbox<br/>one lesson email"]:::outside
     lesson[("Lesson record<br/>written once, per day")]:::store
 
@@ -96,12 +96,14 @@ steps:
    lesson's clips from the sequence.
 2. **Compose.** The writer model condenses his clips and writes the parts
    listed in section 5. The verses he names are looked up in the canon; if
-   he names none, the closest verse by meaning is used when it is close
-   enough, and otherwise no verse is shown.
+   he names none, no verse is shown.
 3. **Check.** Fixed rules in code reject a draft that breaks the lesson's
-   shape. The judge model then reads the thought against his words; a
-   thought it does not confirm is rewritten, and if it is never confirmed
-   the question is sent without it.
+   shape. The judge model then reads three things. The thought and the
+   opening line are compared with his words: a thought it does not confirm
+   is rewritten, and if it is never confirmed the question is sent without
+   it; an opening line it does not confirm is left out. The question is
+   read as a reader would read it, and one the judge cannot follow is
+   rewritten.
 4. **Send.** One email through Gmail, from an account made only for
    sending lessons. A run that finds a lesson record for today stops without sending. The one gap: if the email goes out but its record cannot be saved, a second run that day could send it again, so the job emails the operator not to rerun it (`mvp_spec.md` §6.3).
 5. **Record and advance.** Write the lesson record, then move the position
@@ -124,9 +126,10 @@ one out.
 | Part of the lesson | Where it comes from |
 |---|---|
 | "From Chaganti garu" | A model condenses his clips for that lesson, and only those clips |
-| The verse | Copied exactly from the canon; never generated |
+| The verse | Copied exactly from the canon, and shown only when he names one; never generated |
 | "What it means" | Written by a model, and labelled as written for this lesson |
-| The thought and the question | Written by a model; the thought is shown only if the judge confirms it |
+| "Today's lesson", the line at the top | Written by a model; shown only if the judge confirms it against his words |
+| The thought and the question | Written by a model; the thought is shown only if the judge confirms it, and the question is rewritten if the judge cannot follow it |
 | The closing contemplation line | Fixed text, the same every day |
 | The link to the talk | Computed from the start time of the lesson's first clip |
 
@@ -138,6 +141,7 @@ Mananam (Reflection) and Nididhyasanam (Contemplation).
 | Output | What it is |
 |---|---|
 | One email a day | The lesson, as plain text and as a formatted message |
+| The welcome | One email, sent once, explaining where the Gita comes from and how a lesson is laid out |
 | One lesson record a day | What was sent, and which clips, verses, model and prompt version produced it. Written once and never changed. |
 | The position | A lesson number from 1 to 181, moved forward after each send |
 
@@ -149,8 +153,8 @@ one by itself.
 | Role | Model | Used for |
 |---|---|---|
 | Transcriber and writer | `gemini-3.8-flash` | Transcribing and translating the talks; grouping clips; composing lessons |
-| Judge | `gemini-4-neon` | Confirming the thought before it is shown; scoring lessons in evaluation |
-| Embeddings | `gemini-embedding-2` | Matching verses to stretches of talk by meaning |
+| Judge | `gemini-4-neon` | Confirming the thought and the opening line, and reading the question, before a lesson is sent; scoring lessons in evaluation |
+| Embeddings | `gemini-embedding-2` | Matching verses to stretches of talk by meaning (built, but switched off in the daily lesson since 2026-12-31) |
 
 ## 8. Evaluation
 

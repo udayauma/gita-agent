@@ -9,7 +9,7 @@ from gita.canon import build_snapshot
 from gita.canon.loader import write_snapshot
 from gita.cli import main
 from gita.deliver.store import LocalObjectStore, sync_down
-from gita.ingest.pipeline import write_segments
+from gita.ingest.pipeline import read_manifest, write_segments
 from gita.models import Segment, VerseRef
 from gita.retrieval.embed import EmbeddingSet
 from tests.support.canon_source import TRANSLATOR, write_source
@@ -152,11 +152,16 @@ class FakeGenerator:
                     for n in range(1, count + 1)
                 ]
             }
+        if schema["properties"].get("verdict", {}).get("enum") == ["accurate", "inaccurate"]:
+            return {"verdict": "accurate", "note": ""}
+        if "asks_about" in schema["properties"]:
+            return {"asks_about": "what she notices", "verdict": "clear", "note": ""}
         if "lessons" in schema["properties"]:
             return {"lessons": [{"first": 1, "last": 2, "skip": False, "note": "invented note"}]}
         if "paraphrase" in schema["properties"]:
             return {"paraphrase": "He says an invented thing. " * 25, "usable": True}
         return {
+            "about": "He tells an invented story about work.",
             "what_it_means": "The verse says an invented thing. He adds a point.",
             "thought": "He says an invented thing about work.",
             "question": "What do you notice?",
@@ -237,6 +242,7 @@ def talk_workspace(preview_workspace: Path, tmp_path: Path) -> tuple[Path, Path]
     pack = tmp_path / "pack"
     (pack / "prompts").mkdir(parents=True)
     (pack / "manifest.json").write_text((PACK_DIR / "manifest.json").read_text())
+    (pack / "welcome.txt").write_text((PACK_DIR / "welcome.txt").read_text(encoding="utf-8"))
     for prompt in (PACK_DIR / "prompts").glob("*.txt"):
         (pack / "prompts" / prompt.name).write_text(prompt.read_text(encoding="utf-8"))
     return preview_workspace, pack
@@ -364,7 +370,7 @@ def test_deliver_sends_once_records_and_advances(
     assert "2026-12-29: sent, lesson 1" in capsys.readouterr().out
     (message,) = SentMail.messages
     assert message["to"] == "learner@example.com"
-    assert message["subject"] == "Gita lesson 1: 2.47"
+    assert message["subject"] == "Gita lesson 1"
     assert "From Chaganti garu" in message["text"]
     assert "<h2" in message["html"]
     assert (store / "lessons" / "2026-12-29.json").exists()
@@ -373,6 +379,41 @@ def test_deliver_sends_once_records_and_advances(
     assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
     assert "already_sent" in capsys.readouterr().out
     assert len(SentMail.messages) == 1
+
+
+def test_deliver_welcome_is_sent_once_and_touches_no_lesson(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, "--welcome", "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "welcome: dry_run" in out and "Subject: Welcome to Gita Sadhana" in out
+    assert SentMail.messages == []
+
+    assert deliver(workspace, pack, store, "--welcome", "--date", "2026-12-29") == 0
+    assert "welcome: sent" in capsys.readouterr().out
+    [message] = SentMail.messages
+    assert message["subject"] == "Welcome to Gita Sadhana"
+    assert "Shravanam (Listening)" in message["text"]
+    assert "{" not in message["text"]
+    assert not (store / "state.json").exists()
+    assert not (store / "lessons").exists()
+
+    assert deliver(workspace, pack, store, "--welcome") == 0
+    assert "welcome: already_sent" in capsys.readouterr().out
+    assert len(SentMail.messages) == 1
+
+
+def test_a_system_chosen_verse_is_off_unless_the_pack_turns_it_on(
+    deliver_workspace: tuple[Path, Path, Path],
+) -> None:
+    workspace, pack, _ = deliver_workspace
+    manifest = read_manifest(pack / "manifest.json")
+    assert manifest.retrieval.suggest_verses is False
+    setup = cli.TalkSetup(pack, workspace, manifest, "p")
+    clips = setup.sequence.lesson(1).segment_ids
+    assert setup._related(clips) is None
 
 
 def test_deliver_dry_run_prints_the_lesson_and_touches_nothing(

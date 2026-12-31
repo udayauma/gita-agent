@@ -31,10 +31,21 @@ Every morning Udaya receives one email that follows her teacher through
 his talks on the Bhagavad Gita, one complete thought at a time
 (decided 2026-12-28; the reasons are in §6.7):
 
+Before the first lesson the learner receives a **welcome**, once: where
+the Gita comes from, how each lesson is laid out, what is his and what is
+written for the lesson, and when lessons arrive. Its text is pack content
+(`welcome.txt`), reviewed by the owner, and it is never sent twice
+(decided 2026-12-31, after the first real lesson arrived with nothing to
+introduce it; the September design is product spec §8.1).
+
 The lesson opens with **Where we are** (which talk, how far through it,
-and the lesson's place in the whole; no streaks, no percentages) and then
-follows the three steps of Vedantic learning, each named in the lesson
-with its English meaning (decided 2026-12-29):
+and the lesson's place in the whole; no streaks, no percentages), followed
+by **Today's lesson**, one generated line saying what he talks about in
+this stretch, so that a lesson is never opened cold. That line describes
+his words, so the judge model compares it with them, and a line it does
+not confirm is left out (decided 2026-12-31). The lesson then follows the
+three steps of Vedantic learning, each named in the lesson with its
+English meaning (decided 2026-12-29):
 
 **Shravanam (Listening)**
 
@@ -43,11 +54,11 @@ with its English meaning (decided 2026-12-29):
 2. **From Chaganti garu** — what he says in this stretch of the talk,
    condensed from the stored transcript of two or three consecutive
    clips.
-3. **The verse** — the verse or verses he refers to there: Sanskrit,
-   transliteration, and a named English translation, copied from the
-   canon. If he names none, a verse on the same theme may be shown,
-   labelled as chosen by the system; if nothing is close, no verse is
-   shown.
+3. **The verse** — the verse or verses he refers to there, each under
+   its number: Sanskrit, transliteration, and a named English
+   translation, copied from the canon. If he names none, no verse is
+   shown (decided 2026-12-31; §6.7). The email's subject carries the
+   lesson number and no verse number.
 4. **What it means** — when a verse is shown, a short plain-English
    explanation of the verse and his point about it, generated and
    labelled as generated.
@@ -61,7 +72,14 @@ with its English meaning (decided 2026-12-29):
    not fully support is rewritten, and if none is confirmed the lesson
    shows the question alone that day (decided 2026-12-29, after the owner
    rated 29 questions and the first evaluation found thoughts that said
-   more than he did).
+   more than he did). The question is read by the judge model too, as a
+   reader would read it: it must be plain on one reading what she is
+   being asked to look at, it must follow from the thought, and it must
+   bring in nothing that is not there. A question the judge cannot follow
+   is rewritten. If none passes, the last one that met the fixed rules is
+   sent, because a lesson is not withheld over its question (decided
+   2026-12-31, after the first real lesson carried a question the owner
+   could not follow).
 
 **Nididhyasanam (Contemplation)**
 
@@ -105,8 +123,8 @@ touch.
 
 ## 5. What is deferred, not deleted
 
-Multi-learner support, the reaction row, unsubscribe links, the welcome
-email and primer, reviewers and the review edition, the long-form page,
+Multi-learner support, the reaction row, unsubscribe links, reviewers and
+the review edition, the long-form page,
 the story track, corrections, the ops digest, per-call cost accounting
 beyond a logged total, and every item in technical spec Appendix B. Each
 has a finished design in the September specs and is picked up from there
@@ -259,10 +277,19 @@ preference:
 1. the verses he recites or names in that stretch. If he names many,
    the lesson shows the few he dwells on most (as a guide, up to three)
    and lists the rest by number;
-2. if he names none, the one verse closest in meaning to the stretch,
-   when it is close enough (the pack's threshold, §6.2), shown under a
-   label that says the system chose it;
-3. otherwise no verse. The lesson is his passage and a question.
+2. if he names none, no verse. The lesson is his passage, a thought and
+   a question.
+
+The owner decided this on 2026-12-31. The first real lesson was a general
+introduction to the Gita in which he names no verse, and the system
+attached 18.78 because it mentions Krishna and Arjuna; she found it
+arbitrary and hard to follow. He names a verse himself in 123 of the 181
+lessons. The other 58 show none. The earlier rule (the one verse closest
+in meaning, when it clears the pack's threshold, under a label that says
+the system chose it) remains in the code behind the pack setting
+`retrieval.suggest_verses`, which is off. It can be turned on again if the
+matching is tuned on hand-checked verses (§10 Q5), which has not been
+done.
 
 Whatever is shown is copied from the canon exactly (M-5). A verse the
 system chose is never presented as one he cited.
@@ -351,13 +378,15 @@ here is not in the MVP.
 | M-5 | Sanskrit, transliteration and translation are byte-identical to the canon snapshot and never pass through a model. | P0-9, P0-19 |
 | M-6 | The teacher passage cites video ID and timestamp of a stored segment and links to that moment. | P0-10 |
 | M-7 | Teacher content comes only from stored segments. A talk-led lesson with no usable teacher content is skipped; a verse-led lesson with none is canon-only and says so. | P0-11 |
-| M-8 | Only "What it means" and the thought and question under Mananam are generated; they are labelled and pass validation before send. | P0-12 |
+| M-8 | Only "Today's lesson", "What it means" and the thought and question under Mananam are generated; they are labelled and pass validation before send. | P0-12 |
 | M-9 | Every lesson record stores model ID, prompt version, canon commit and transcript version. | P0-13 |
 | M-10 | A sent lesson record is never modified. | P0-15 |
 | M-11 | Ingestion is idempotent per window: a rerun skips windows already stored. | P0-20 |
 | M-12 | `gita explain <date>` prints a lesson's sources: the Telugu passage, its English, the segment IDs and timestamps. | P0-26 |
 | M-13 | No transcript text exists anywhere in the git repository. | new |
-| M-14 | A verse the system chose by similarity is labelled as such and never presented as one the teacher cited. | new (owner, 2026-12-28) |
+| M-14 | A verse the system chose by similarity is labelled as such and never presented as one the teacher cited. System-chosen verses are switched off in the pack (owner, 2026-12-31); the rule holds if they are ever switched on. | new (owner, 2026-12-28) |
+| M-17 | A welcome is sent once, before or alongside the first lessons, and never again. | P0-5 (owner, 2026-12-31) |
+| M-18 | Lines shown as his (the thought, "Today's lesson") reach a lesson only when the judge confirms them against his words; the question is rewritten when the judge cannot follow it. | new (owner, 2026-12-29 and 2026-12-31) |
 | M-15 | Models are named explicitly and are generally available; a change of model or prompt is evaluated before it is adopted, and never happens by itself. | new (owner, 2026-12-29) |
 | M-16 | The owner is told by email when evaluation shows drift, when a sent lesson contains an unsupported sentence, and when the available models change. | new (owner, 2026-12-29) |
 
@@ -544,6 +573,7 @@ Decided by the owner on 2026-12-27:
 | Q4 | One verse per lesson, or grouped by idea? | Grouped where the model proposes that verses form one thought; short lessons as a guide, no hard limit; tuned from the owner's feedback on real lessons (§6.4). |
 | Q7 | Language? | Python for the MVP; Rust discussed separately later (§6.5). |
 | Q9 | Evaluation before going live? (2026-12-29) | Yes: pinned GA models, a daily model-list check, four suites, runs on the triggers in §6.8, drift emailed to the owner. |
+| Q10 | After the first real lesson (2026-12-31)? | A one-time welcome and a line at the top of each lesson; a verse only when he names one, and none in the subject; the question checked by the judge as a reader would read it (§2, §6.7). |
 | Q8 | What is a lesson built around? (2026-12-28) | His talks, in order, two or three clips to a lesson; the verses he refers to from the canon; a system-chosen verse only when close in meaning; otherwise none (§6.7). |
 
 Set by recommendation, to be revisited if the owner prefers otherwise:

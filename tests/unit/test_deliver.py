@@ -18,6 +18,7 @@ from gita.deliver.store import (
     LocalObjectStore,
     lesson_key,
 )
+from gita.deliver.welcome import WELCOME_KEY, WelcomeError, render_welcome, send_welcome
 from gita.models import LearnerState, LessonRecord
 from tests.support.lessons import GOOD_STRETCH, ScriptedGenerator, compose_talk, paraphrase
 
@@ -519,3 +520,55 @@ class TestMail:
         with pytest.raises(MailError, match="mail may not have been sent"):
             self.mailer().send(subject="s", text="t")
         assert (seen["connections"], seen["sent"], seen["quit"], sleeps) == (1, 1, 1, [])
+
+
+WELCOME = (
+    "Welcome to the invented lessons\n\nHello from {teacher}.\n\n## How it works\n\nA <plain> line."
+)
+
+
+class TestWelcome:
+    def rendered(self) -> Rendered:
+        return render_welcome(WELCOME, teacher="Sri Test Teacher")
+
+    def test_the_first_line_is_the_subject_and_headings_are_marked(self) -> None:
+        rendered = self.rendered()
+        assert rendered.subject == "Welcome to the invented lessons"
+        assert rendered.text == (
+            "Hello from Sri Test Teacher.\n\nHow it works\n============\n\nA <plain> line.\n"
+        )
+        assert rendered.html is not None
+        assert ">How it works</h2>" in rendered.html
+        assert "<p>A &lt;plain&gt; line.</p>" in rendered.html
+
+    def test_a_value_the_text_names_but_nobody_set_is_refused(self) -> None:
+        with pytest.raises(WelcomeError, match="not set"):
+            render_welcome("Subject\n\nHello {nobody}.")
+
+    def test_a_subject_with_no_body_is_refused(self) -> None:
+        with pytest.raises(WelcomeError, match="at least one paragraph"):
+            render_welcome("Only a subject")
+
+    def test_it_is_sent_once_and_never_again(self, tmp_path: Path) -> None:
+        store, mailer = LocalObjectStore(tmp_path), FakeMailer()
+        first = send_welcome(store=store, mailer=mailer, rendered=self.rendered(), today=DAY)
+        again = send_welcome(store=store, mailer=mailer, rendered=self.rendered(), today=NEXT_DAY)
+        assert (first, again) == ("sent", "already_sent")
+        assert [m["subject"] for m in mailer.sent] == ["Welcome to the invented lessons"]
+        assert b"2026-12-29" in (store.read(WELCOME_KEY) or b"")
+
+    def test_a_dry_run_sends_and_records_nothing(self, tmp_path: Path) -> None:
+        store, mailer = LocalObjectStore(tmp_path), FakeMailer()
+        outcome = send_welcome(
+            store=store, mailer=mailer, rendered=self.rendered(), today=DAY, dry_run=True
+        )
+        assert outcome == "dry_run"
+        assert mailer.sent == [] and store.read(WELCOME_KEY) is None
+
+    def test_a_send_that_fails_is_not_recorded_so_it_can_be_tried_again(
+        self, tmp_path: Path
+    ) -> None:
+        store, mailer = LocalObjectStore(tmp_path), FakeMailer(fail_on=(1,))
+        with pytest.raises(MailError):
+            send_welcome(store=store, mailer=mailer, rendered=self.rendered(), today=DAY)
+        assert store.read(WELCOME_KEY) is None
