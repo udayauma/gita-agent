@@ -102,8 +102,8 @@ steps:
    shape. The judge model then reads the thought against his words; a
    thought it does not confirm is rewritten, and if it is never confirmed
    the question is sent without it.
-4. **Send.** One email through Gmail. A lesson already sent today is not
-   sent again.
+4. **Send.** One email through Gmail, from an account made only for
+   sending lessons. A lesson already sent today is not sent again.
 5. **Record and advance.** Write the lesson record, then move the position
    forward.
 
