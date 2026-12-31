@@ -86,9 +86,13 @@ surprising result, a trade-off between requirements.
 - A change to a prompt, a model name or composition code should have the faithfulness
   evaluation run before merge (`gita eval faithfulness`), with the scores in the pull
   request. The run calls models and costs a little.
-- Prompts are versioned. Do not edit a prompt in place: copy the files to a new version
-  (for example `talk_v4.txt` to `talk_v5.txt`) and change `composition.prompt_version`
-  in `packs/chaganti-gita-telugu/manifest.json`.
+- Prompts are versioned. Do not edit a prompt in place: copy the file to a new version
+  and change the manifest field that selects it, in
+  `packs/chaganti-gita-telugu/manifest.json`. Each family has its own field:
+  `composition.prompt_version` (talk, compose, question, paraphrase, verse; copy all
+  five together), `composition.grouping_prompt_version`, `transcription.prompt_version`,
+  and under `evaluation` the three judge prompts (`judge_prompt_version`,
+  `question_judge_prompt_version`, `about_judge_prompt_version`).
 - Models are named in the manifest and are generally available. Nothing moves to a
   newer model by itself (M-15).
 - Update `docs/architecture.md` and `docs/learnings.md` in the same pull request when a
