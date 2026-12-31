@@ -1,51 +1,59 @@
 # Gita Agent
 
 A service that sends one short Bhagavad Gita lesson by email every morning, in plain
-English, at the learner's pace, with every claim traceable to its source.
+English, with every claim traceable to its source.
 
-Each lesson combines two layers:
+Each lesson follows a teacher through his recorded talks, a few minutes at a time, and
+is laid out as the three steps of Vedantic learning:
 
-- **The canon** — the verse in Sanskrit, transliteration, and a public-domain English
-  translation, from the open [`gita/gita`](https://github.com/gita/gita) dataset.
-- **The lens** — a teacher's explanation of that verse, transcribed and translated from
-  recorded discourses. The default teacher is Sri Chaganti Koteswara Rao (Telugu).
+- **Shravanam (Listening)** — a link to that stretch of the talk, what he says in it,
+  condensed from his own words, and the verses he refers to, copied exactly from the
+  open [`gita/gita`](https://github.com/gita/gita) dataset.
+- **Mananam (Reflection)** — one thought from what he said and one question to carry.
+- **Nididhyasanam (Contemplation)** — a few quiet minutes.
 
-The repository ships the pipeline, the canon loader, and pack **manifests** (playlist
-IDs). It never ships a teacher's content; each deployment generates its own transcripts
-into its own storage.
+The teacher is Sri Chaganti Koteswara Rao, speaking in Telugu. The repository holds the
+code, the prompts and the list of talks. It never holds his words: transcripts are
+generated into private storage and stay there.
 
 ## Status
 
-**Private MVP, re-scoped 2026-12-27.** One learner, one daily job, no database or
-vector index. See [`docs/mvp_spec.md`](docs/mvp_spec.md). Built so far: shared record shapes, CI, the canon
-loader (`gita canon build`, `gita canon show 2.47`) and transcript ingestion in
-two-minute windows (`gita ingest video <id>`), and matching a verse to what the
-teacher says about it (`gita embed`, `gita match 12.13`), grouping his talks into
-lessons (`gita sequence draft`), and composing a validated lesson that follows a talk
-(`gita lesson talk 12`) or a verse (`gita lesson preview 12.13`), and the daily job
-(`gita deliver`, with `--dry-run` to send nothing). Quality is measured with
-`gita eval faithfulness`, and `gita models watch` reports when the available models
-change. Not yet deployed; see [`deploy/README.md`](deploy/README.md).
+**The MVP is live (2026-12-31).** One lesson goes out each morning from a scheduled
+Cloud Run Job. What is running:
+
+- Lessons composed from his talks, with verses shown only when he names one.
+- Checks before anything is sent: fixed rules, and a second model that confirms
+  anything presented as his point and reads the question as a learner would.
+- A one-time welcome; reviewers who receive each lesson and reply with feedback by
+  email; a weekly summary of that feedback for the owner.
+- An evaluation that scores lessons against his own words, and 641 tests on every
+  pull request.
+
+**Next: a conversation.** A conversational agent on Google's Agent Development Kit,
+with a native iPhone app, so that every lesson can open into a deeper exchange. The
+design is in [`docs/agent_design.md`](docs/agent_design.md). Nothing of it is built yet.
 
 | Document | Purpose |
 |---|---|
-| [`docs/mvp_spec.md`](docs/mvp_spec.md) | **Current scope.** The slim MVP being built now; wins where it conflicts with the documents below |
-| [`docs/product_spec.md`](docs/product_spec.md) | What we are building, for whom, and what a lesson is |
-| [`docs/content_spec.md`](docs/content_spec.md) | Canon, teacher packs, lesson sequence, fixed texts, audit log |
-| [`docs/technical_spec.md`](docs/technical_spec.md) | Architecture, protocols, data model, ingestion and delivery, tests and evals, decision log |
-| [`docs/task_plan.md`](docs/task_plan.md) | Phased, test-first implementation plan; each phase ends in a reviewed PR |
-| [`docs/learnings.md`](docs/learnings.md) | Running log of agentic-development lessons |
+| [`docs/mvp_spec.md`](docs/mvp_spec.md) | **The specification.** What the daily lesson is and how the project is run |
+| [`docs/architecture.md`](docs/architecture.md) | What is built: inputs, outputs, what a model writes, tests, checks and evaluation |
+| [`docs/agent_design.md`](docs/agent_design.md) | The proposed agent and iPhone app |
+| [`CLAUDE.md`](CLAUDE.md) | Working rules for coding agents |
+| [`deploy/README.md`](deploy/README.md) | Deployment and operations |
+| [`docs/learnings.md`](docs/learnings.md) | A running log of lessons from building this with coding agents |
+| `docs/product_spec.md`, `content_spec.md`, `technical_spec.md`, `task_plan.md` | Frozen September 2026 designs for a larger version; reference only |
 | [`docs/archive/`](docs/archive/) | The superseded v0 design (code at git tag `v0-legacy`) |
 
-## Stack (planned)
+## Stack
 
-Python 3.13 · Gemini on Vertex AI · one Cloud Run Job + Cloud Scheduler · Cloud Storage · email.
-No agent framework in v1; Google ADK arrives in v2 for reply-to-lesson conversation.
+Python 3.13 · Gemini on Vertex AI · one Cloud Run Job + Cloud Scheduler · Cloud Storage ·
+email over Gmail. No database and no vector index. Planned for the agent: Google ADK, a
+Cloud Run service, and a SwiftUI iPhone app.
 
 ## Development
 
 ```
-python3.13 -m venv .venv && . .venv/bin/activate
+python3.13 -m venv .venv-mvp && . .venv-mvp/bin/activate
 pip install -e ".[dev]"
 ruff check . && ruff format --check . && mypy && pytest
 ```

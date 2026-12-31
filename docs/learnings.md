@@ -932,6 +932,34 @@ passages had to be condensed again.
 What made the day work was the order: deploy, send one, stop. The
 schedule stayed off until she had read a real email in her own inbox.
 
+## 2026-12-31 · From one agent to several, and fewer questions
+
+By the evening of launch day the owner had been asked for a go-ahead about
+a dozen times, and had watched one agent work through a queue in order.
+She changed both.
+
+- **The guardrails were loosened by her, in writing.** Merging, redeploying
+  after a merge and small evaluation runs no longer wait for her. Emailing
+  anyone else, new recipients, larger spends and anything touching a
+  fidelity test still do. The agent drafted the wording; she approved it.
+  An agent should not widen its own permissions, even when told the mood
+  is "loosen up": the exact words matter and they are the owner's.
+- **Parallel agents needed one refactor first.** Nearly every change touched
+  one 1,100-line command file. Splitting it into a file per command was a
+  single agent's task, and after it five agents could work without
+  colliding. The agent that did the split also added a guard that fails any
+  test which opens a network connection, because a stand-in that silently
+  stops working is how a test suite starts emailing people.
+- **Each agent got a brief it could be held to:** the goal, the files, what
+  must not be touched, the checks to run, what to report. Their reports
+  listed what they had not verified, which was the most useful part.
+- **The reviewer still earned its place.** On the feedback and reminder
+  work the review found fifteen real problems across two pull requests,
+  most of them ways a person could have been emailed twice.
+- **The design for what comes next was written by an agent that checked
+  current documentation first** and listed what it could not confirm. The
+  biggest unknown it found was the one the plan most depended on.
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
@@ -983,6 +1011,10 @@ grand). Themes, each mapping to entries above:
     score had not; a deferred feature that turned out to be the front
     door; an untuned feature that should have been off; a prompt asks, a
     gate decides, learned a second time.
+
+14. **Loosening the reins on purpose.** A dozen go-aheads in a day; the
+    owner rewrites the rules; why the wording stays hers; the one refactor
+    that made parallel agents possible; briefs and honest reports.
 
 Open questions for the article: how much of the nuance is specific to a
 solo project with a single owner; what changed once Greptile and the triage
