@@ -510,7 +510,10 @@ little bit", and approved the lists below.
   answered with a reason in the PR. This includes a change to this spec
   that records a decision the owner made in conversation; the PR quotes
   her decision.
-- Redeploys the daily job after a merge, followed by a dry run.
+- Redeploys the daily job after a merge, followed by a dry run that
+  composes a lesson. A plain dry run composes nothing once the day's
+  lesson has been sent, so the dry run is given tomorrow's date
+  (`deploy/README.md`).
 - Runs evaluations and sample lessons that cost under about a dollar.
 - Sends a lesson again to the owner's own inbox for her to read.
 - Starts parallel agents on independent tasks.

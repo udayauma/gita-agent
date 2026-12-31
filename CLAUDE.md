@@ -67,7 +67,8 @@ No need to ask:
   and the review findings are fixed or answered. This includes a change to
   `docs/mvp_spec.md` that records a decision the owner made in conversation; quote her
   decision in the pull request.
-- Redeploying the daily job after a merge, followed by a dry run.
+- Redeploying the daily job after a merge, followed by a dry run that composes a
+  lesson (`deploy/README.md`, "Redeploying after a merge").
 - Evaluations and sample lessons that cost under about a dollar.
 - Sending a lesson again to the owner's own inbox.
 - Starting parallel agents on independent tasks.
