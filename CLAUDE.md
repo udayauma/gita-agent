@@ -113,7 +113,7 @@ used. Say what happened and what is needed from her.
 | `gita/sequence` | Groups a talk's clips into lessons and checks every clip is placed once, in order |
 | `gita/retrieval` | Embeddings and in-memory matching of verses to passages; no vector database |
 | `gita/compose` | Model calls for the generated parts, validation, and rendering to text and HTML |
-| `gita/deliver` | The daily run: send once, mail, the welcome, position and lesson records |
+| `gita/deliver` | The daily run: send once, mail, the welcome, position and lesson records, reviewers, and feedback collected from replies |
 | `gita/evals` | The faithfulness suite, the judge's checks on the question and opening line, reports and drift, the model watch |
 | `gita/cli.py` | The `gita` command: every subcommand is wired here |
 | `gita/models.py` | The record shapes shared by all modules |
