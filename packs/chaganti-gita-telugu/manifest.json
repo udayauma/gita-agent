@@ -30,14 +30,14 @@
   },
   "composition": {
     "model_id": "gemini-3.8-flash",
-    "prompt_version": "v4",
+    "prompt_version": "v5",
     "grouping_prompt_version": "v1"
   },
   "evaluation": {
     "judge_model_id": "gemini-4-neon",
     "judge_prompt_version": "v1",
     "question_judge_prompt_version": "v1",
-    "about_judge_prompt_version": "v1",
+    "about_judge_prompt_version": "v2",
     "faithfulness_lessons": [
       2,
       4,

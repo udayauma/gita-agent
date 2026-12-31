@@ -76,6 +76,7 @@ curl -s -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
 
 The welcome is sent once, with the argument `--welcome` in place of `--dry-run`
 (or both together, to print it without sending). A second run sends nothing.
+
 To look at a lesson again after the prompts or layout have changed, use the
 argument pair `--resend`, `N` (as two entries in `args`). It composes lesson N afresh
 and emails it with "(sent again)" in the subject. Nothing is recorded and the position
@@ -105,6 +106,22 @@ gcloud run jobs add-iam-policy-binding gita-daily --project=$PROJECT --region=$R
 ```
 
 To pause the lessons: `gcloud scheduler jobs pause gita-daily-7am --location=$REGION`.
+
+## Reviewers
+
+Other people who receive each lesson are registered from the operator's machine, with
+`GITA_BUCKET` set. The list is kept in the bucket (`recipients.json`), never in the
+repository, and addresses are printed masked.
+
+```
+gita recipients add someone@example.com --name "Akka"
+gita recipients list
+gita recipients remove someone@example.com
+```
+
+From the next daily run a new reviewer receives the welcome and then the day's lesson.
+Their written replies to a lesson are collected from the sending mailbox each morning,
+stored under `feedback/` in the bucket, and forwarded to the learner's address.
 
 ## Where things are kept
 

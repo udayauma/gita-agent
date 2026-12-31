@@ -1,8 +1,8 @@
 Welcome to Gita Sadhana
 
-Welcome.
+Namaste, and a warm welcome.
 
-Each morning one short lesson from the Bhagavad Gita will arrive here. The lessons follow the Telugu discourses of {teacher}, in the order he gave them, a few minutes of a talk at a time. There are {total_lessons} lessons, and each takes about five minutes to read.
+Thank you for making a little room for the Bhagavad Gita in your mornings. From now on, one short lesson will arrive here each day. The lessons follow the Telugu discourses of {teacher}, in the order he gave them, a few minutes of a talk at a time. There are {total_lessons} lessons, and each takes about five minutes to read.
 
 ## Where the Gita comes from
 

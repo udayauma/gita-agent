@@ -242,7 +242,8 @@ def talk_workspace(preview_workspace: Path, tmp_path: Path) -> tuple[Path, Path]
     pack = tmp_path / "pack"
     (pack / "prompts").mkdir(parents=True)
     (pack / "manifest.json").write_text((PACK_DIR / "manifest.json").read_text())
-    (pack / "welcome.txt").write_text((PACK_DIR / "welcome.txt").read_text(encoding="utf-8"))
+    for name in ("welcome.txt", "reviewer_note.txt"):
+        (pack / name).write_text((PACK_DIR / name).read_text(encoding="utf-8"))
     for prompt in (PACK_DIR / "prompts").glob("*.txt"):
         (pack / "prompts" / prompt.name).write_text(prompt.read_text(encoding="utf-8"))
     return preview_workspace, pack
@@ -338,6 +339,28 @@ class SentMail:
         return "<id@test>"
 
 
+class NoNewMail:
+    """Stands in for the mailbox so that no test signs in to a real one."""
+
+    waiting: list[Any] = []
+    marked: list[str] = []
+
+    def __init__(self, *, address: str, password: str) -> None:
+        self.address = address
+
+    def unread(self) -> list[Any]:
+        return [m for m in type(self).waiting if m.uid not in type(self).marked]
+
+    def text(self, uid: str) -> str:
+        return "He says more."
+
+    def mark_read(self, uid: str) -> None:
+        type(self).marked.append(uid)
+
+    def close(self) -> None:
+        pass
+
+
 @pytest.fixture
 def deliver_workspace(
     talk_workspace: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -345,7 +368,10 @@ def deliver_workspace(
     workspace, pack = talk_workspace
     run_cli(workspace, pack, "sequence", "draft")
     monkeypatch.setattr(cli, "SmtpMailer", SentMail)
+    monkeypatch.setattr(cli, "ImapInbox", NoNewMail)
     SentMail.messages = []
+    NoNewMail.waiting = []
+    NoNewMail.marked = []
     for name, value in {
         "GITA_LEARNER_EMAIL": "learner@example.com",
         "GITA_SENDER_EMAIL": "sender@example.com",
@@ -466,6 +492,130 @@ def test_deliver_resend_that_fails_reports_it_and_saves_nothing(
     assert "sending lesson 1 again FAILED (RuntimeError: it broke)" in capsys.readouterr().out
     assert SentMail.messages == []
     assert not store.exists()
+
+
+def test_a_registered_reviewer_gets_a_welcome_then_each_lesson_and_can_reply(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    reviewer = "sister.reviewer@example.com"
+
+    def recipients(*words: str) -> int:
+        return main(["--data-dir", str(workspace), "recipients", *words, "--store-dir", str(store)])
+
+    assert recipients("add", reviewer, "--name", "Akka") == 0
+    assert recipients("add", "learner@example.com") == 1
+    assert recipients("list") == 0
+    out = capsys.readouterr().out
+    assert "added Akka (s***@example.com)" in out and "1 reviewer(s)" in out
+    assert "already receives or sends" in out
+    assert reviewer not in out
+
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
+    assert "reviewers: 1 of 1 reached" in capsys.readouterr().out
+    assert [(m["to"], m["subject"]) for m in SentMail.messages] == [
+        ("learner@example.com", "Gita lesson 1"),
+        (reviewer, "Welcome to Gita Sadhana"),
+        (reviewer, "Gita lesson 1"),
+    ]
+    learner, welcome, reviewed = SentMail.messages
+    assert "You are receiving this as a reviewer" not in learner["text"]
+    assert "You are receiving this as a reviewer" in reviewed["text"]
+    assert "Giving feedback" in welcome["text"]
+
+    # A run that finds the lesson already sent sends nothing more to anyone.
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
+    assert len(SentMail.messages) == 3
+
+    # Her reply is waiting the next morning, with one from a stranger.
+    from gita.deliver.feedback import Incoming
+
+    NoNewMail.waiting = [
+        Incoming(uid="1", sender=reviewer, subject="Re: Gita lesson 1", verified=True),
+        Incoming(uid="2", sender="stranger@elsewhere.example", subject="Hi"),
+    ]
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, "--date", "2026-12-30", "--dry-run") == 0
+    assert NoNewMail.marked == []
+    assert "feedback:" not in capsys.readouterr().out
+    assert (store / "feedback").exists() is False
+
+    assert recipients("remove", reviewer) == 0
+    assert recipients("add", reviewer, "--name", "Akka") == 0
+    assert deliver(workspace, pack, store, "--date", "2026-12-30") == 0
+    out = capsys.readouterr().out
+    assert "feedback: 1 stored, 1 from others left alone, 0 failed" in out
+    assert NoNewMail.marked == ["1"]
+    assert len(list((store / "feedback").iterdir())) == 1
+    subjects = [(m["to"], m["subject"]) for m in SentMail.messages[3:]]
+    # The invented sequence has one lesson, so the second day sends no lesson: only
+    # her feedback is forwarded, and nothing more goes to the reviewer.
+    assert subjects == [("learner@example.com", "Feedback on lesson 1 from Akka")]
+
+
+def test_reviewers_who_cannot_be_prepared_are_reported_and_the_learner_still_has_her_lesson(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    assert (
+        main(
+            ["--data-dir", str(workspace), "recipients", "add", "sister.reviewer@example.com"]
+            + ["--store-dir", str(store)]
+        )
+        == 0
+    )
+    (pack / "reviewer_note.txt").unlink()
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
+    out = capsys.readouterr().out
+    assert "2026-12-29: sent, lesson 1" in out
+    assert "reviewers: none reached" in out and "FileNotFoundError" in out
+    assert [(m["to"], m["subject"]) for m in SentMail.messages] == [
+        ("learner@example.com", "Gita lesson 1"),
+        ("learner@example.com", "Gita lesson on 2026-12-29: a reviewer was not reached"),
+    ]
+    assert (store / "lessons" / "2026-12-29.json").exists()
+
+
+def test_the_learner_or_sender_on_the_reviewers_list_is_not_sent_a_second_copy(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+    # Added from a machine where the job's addresses are not set, so nothing refuses them.
+    for name in ("GITA_LEARNER_EMAIL", "GITA_SENDER_EMAIL"):
+        monkeypatch.delenv(name)
+    for address in ("Learner@example.com", "sender@example.com"):
+        assert (
+            main(
+                ["--data-dir", str(workspace), "recipients", "add", address]
+                + ["--store-dir", str(store)]
+            )
+            == 0
+        )
+    monkeypatch.setenv("GITA_LEARNER_EMAIL", "learner@example.com")
+    monkeypatch.setenv("GITA_SENDER_EMAIL", "sender@example.com")
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
+    assert [(m["to"], m["subject"]) for m in SentMail.messages] == [
+        ("learner@example.com", "Gita lesson 1")
+    ]
+
+
+def test_a_mailbox_that_cannot_be_opened_does_not_hold_up_the_lesson(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+
+    def closed(**kwargs: object) -> object:
+        raise RuntimeError("could not open the mailbox")
+
+    monkeypatch.setattr(cli, "ImapInbox", closed)
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
+    out = capsys.readouterr().out
+    assert "feedback was not collected (RuntimeError)" in out
+    assert "2026-12-29: sent, lesson 1" in out
 
 
 def test_a_system_chosen_verse_is_off_unless_the_pack_turns_it_on(
