@@ -1015,3 +1015,49 @@ def test_eval_stops_before_any_model_call_when_the_baseline_cannot_be_read(
     assert run_eval(workspace, pack, store) == 1
     assert "the stored baseline cannot be read" in capsys.readouterr().out
     assert FakeGenerator.calls == before
+
+
+def explain(workspace: Path, pack: Path, *args: str) -> int:
+    return main(["--data-dir", str(workspace), "explain", *args, "--pack-dir", str(pack)])
+
+
+def test_explain_prints_the_sources_of_a_sent_lesson_and_writes_nothing(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
+    record = json.loads((store / "lessons" / "2026-12-29.json").read_text())
+    stored = {path: path.read_bytes() for path in files_under(store) | files_under(workspace)}
+    calls, sent = FakeGenerator.calls, len(SentMail.messages)
+    capsys.readouterr()
+
+    assert explain(workspace, pack, "2026-12-29", "--store-dir", str(store)) == 0
+    out = capsys.readouterr().out
+    assert "Lesson 1, sent on 2026-12-29" in out
+    assert f"Model: {record['provenance']['model_id']}" in out
+    for segment_id in record["teacher"]["segment_ids"]:
+        assert segment_id in out
+    assert out.count("Telugu: (invented telugu)") == len(record["teacher"]["segment_ids"])
+    assert "English: (invented passage" in out
+    assert f"Link: https://www.youtube.com/watch?v={FIRST_VIDEO}&t=" in out
+    assert record["teacher"]["paraphrase"] in out
+    assert record["question"] in out
+    assert "MISSING" not in out
+    assert (FakeGenerator.calls, len(SentMail.messages)) == (calls, sent)
+    assert {path: path.read_bytes() for path in files_under(store) | files_under(workspace)} == (
+        stored
+    )
+
+
+def test_explain_says_when_there_is_no_lesson_or_the_date_is_not_one(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    capsys.readouterr()
+    assert explain(workspace, pack, "2026-12-30", "--store-dir", str(store)) == 1
+    assert capsys.readouterr().out == "explain: no lesson was sent on 2026-12-30\n"
+    assert explain(workspace, pack, "30 December", "--store-dir", str(store)) == 1
+    assert "explain: not a date: '30 December'" in capsys.readouterr().out
+    assert explain(workspace, pack, "2026-12-30") == 2
+    assert "explain: set --bucket, GITA_BUCKET or --store-dir" in capsys.readouterr().out
+    assert not store.exists()
