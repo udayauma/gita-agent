@@ -2,7 +2,7 @@
 
 The text is pack content (``welcome.txt``), written once and reviewed by the owner.
 Its first line is the subject. A line beginning ``## `` is a heading; everything else
-is a paragraph. Sending is recorded in the store under ``welcome.json``, created only
+is a paragraph. The store's ``welcome.json`` is claimed before the send, created only
 if absent, so the welcome is never sent twice.
 """
 
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 WELCOME_KEY = "welcome.json"
 HEADING = "## "
 
-WelcomeOutcome = Literal["sent", "already_sent", "dry_run"]
+WelcomeOutcome = Literal["sent", "already_sent", "unconfirmed", "dry_run"]
 
 
 class WelcomeError(ValueError):
@@ -64,16 +64,40 @@ def send_welcome(
     today: date,
     dry_run: bool = False,
 ) -> WelcomeOutcome:
-    """Send the welcome unless it has been sent. A dry run sends and saves nothing."""
-    if store.read(WELCOME_KEY) is not None:
-        logger.info("the welcome was already sent; nothing to do")
-        return "already_sent"
+    """Send the welcome at most once. A dry run sends and saves nothing.
+
+    The record is claimed before the send, created only if absent, so neither a retry
+    nor two runs at once can send a second copy. If the send then fails, the claim
+    stays and the outcome of any later run is "unconfirmed": the message may or may
+    not have gone, and a person decides. Deleting ``welcome.json`` allows another try.
+    """
+    existing = store.read(WELCOME_KEY)
+    if existing is not None:
+        return _earlier_outcome(existing)
     if dry_run:
         return "dry_run"
-    message_id = mailer.send(subject=rendered.subject, text=rendered.text, html=rendered.html)
-    record = {"sent_on": today.isoformat(), "message_id": message_id}
+    claim = {"state": "sending", "claimed_on": today.isoformat()}
     try:
-        store.create(WELCOME_KEY, json.dumps(record).encode("utf-8"))
+        store.create(WELCOME_KEY, json.dumps(claim).encode("utf-8"))
     except AlreadyExists:
-        logger.warning("a welcome record appeared during the run; leaving it as it is")
+        logger.info("another run has claimed the welcome; nothing to do")
+        return _earlier_outcome(store.read(WELCOME_KEY) or b"{}")
+    message_id = mailer.send(subject=rendered.subject, text=rendered.text, html=rendered.html)
+    sent = {"state": "sent", "sent_on": today.isoformat(), "message_id": message_id}
+    try:
+        store.write(WELCOME_KEY, json.dumps(sent).encode("utf-8"))
+    except Exception as error:  # the message has gone; the claim already prevents a repeat
+        logger.warning("the welcome was sent but not marked as sent (%s)", type(error).__name__)
     return "sent"
+
+
+def _earlier_outcome(data: bytes) -> WelcomeOutcome:
+    try:
+        state = json.loads(data).get("state", "sent")
+    except (ValueError, AttributeError):
+        state = "sending"
+    if state == "sent":
+        logger.info("the welcome was already sent; nothing to do")
+        return "already_sent"
+    logger.warning("an earlier run claimed the welcome but did not confirm sending it")
+    return "unconfirmed"

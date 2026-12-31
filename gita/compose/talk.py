@@ -223,10 +223,12 @@ def compose_talk_lesson(
 
     prompt = base
     problems: list[str] = []
-    # The latest draft that met every fixed rule: (meaning, about, thought, question).
-    # Its thought is kept only if the judge confirmed it. It is what is sent if no
-    # draft passes both readers' checks.
+    # A draft that met every fixed rule: (meaning, about, thought, question). Its
+    # thought is kept only if the judge confirmed it. It is what is sent if no draft
+    # passes both readers' checks. A draft whose question the reader could follow is
+    # preferred to a later one whose question it could not.
     fallback: tuple[str, str, str, str] | None = None
+    fallback_is_plain = False
     for attempt in range(1, TRIES + 1):
         data = generator.generate(prompt, TALK_SCHEMA)
         about = str(data.get("about", "")).strip()
@@ -237,18 +239,26 @@ def compose_talk_lesson(
         problems += check_thought(thought)
         if not problems:
             doubt = _doubt(thought_check, thought, condensed)
+            # Without its thought the question must stand on the passage alone, so
+            # that is how it is read when the thought has been doubted.
+            kept = thought if doubt is None else ""
+            unclear = _unclear(question_check, kept, question, condensed)
+            if doubt is None and unclear is None:
+                return record(meaning, confirmed_about(about), thought, question)
+            if unclear is None or not fallback_is_plain:
+                fallback, fallback_is_plain = (meaning, about, kept, question), unclear is None
             if doubt is not None:
-                fallback = (meaning, about, "", question)
-                problems = [f"the thought says something he does not say ({doubt})"]
-            else:
-                unclear = _unclear(question_check, thought, question, condensed)
-                if unclear is None:
-                    return record(meaning, confirmed_about(about), thought, question)
-                fallback = (meaning, about, thought, question)
-                problems = [
-                    f"the question is not plain to a reader ({unclear}). Keep the thought "
-                    "as it is and write a simpler question that follows from it"
-                ]
+                problems.append(f"the thought says something he does not say ({doubt})")
+            if unclear is not None:
+                problems.append(
+                    f"the question is not plain to a reader ({unclear})"
+                    + (
+                        ". Keep the thought as it is and write a simpler question that "
+                        "follows from it"
+                        if doubt is None
+                        else ""
+                    )
+                )
         logger.info("compose attempt %d rejected: %s", attempt, "; ".join(problems))
         draft = (
             f"about: {about}\nwhat_it_means: {meaning}\nthought: {thought}\nquestion: {question}"

@@ -250,17 +250,27 @@ class TestComposeTalkLesson:
         generator = ScriptedGenerator(paraphrase(GOOD_STRETCH), question_only())
         assert composed(generator, question_check=broken).question == GOOD_QUESTION
 
-    def test_the_question_is_not_read_until_the_thought_is_confirmed(self) -> None:
-        asked: list[str] = []
+    def test_a_question_left_without_its_thought_is_read_on_its_own(self) -> None:
+        read: list[tuple[str, str]] = []
+
+        def reader(thought: str, question: str, condensed: str) -> str | None:
+            read.append((thought, question))
+            return "depends on the thought" if "that" in question else None
+
         generator = ScriptedGenerator(
-            paraphrase(GOOD_STRETCH), *[question_only() for _ in range(3)]
+            paraphrase(GOOD_STRETCH),
+            question_only(),
+            question_only("What about that do you see?"),
+            question_only("What about that do you see?"),
         )
-        composed(
-            generator,
-            thought_check=lambda t, c: "unsupported",
-            question_check=lambda t, q, c: asked.append(q),
+        record = composed(
+            generator, thought_check=lambda t, c: "unsupported", question_check=reader
         )
-        assert asked == []
+        # Every question was read with no thought before it, and the one sent is the
+        # one the reader could follow, though later drafts came after it.
+        assert [thought for thought, _ in read] == ["", "", ""]
+        assert (record.thought, record.question) == ("", GOOD_QUESTION)
+        assert "depends on the thought" in generator.prompts[-1]
 
     def test_the_opening_line_is_kept_when_confirmed(self) -> None:
         answer = {**question_only(), "about": "He tells an invented story about work."}

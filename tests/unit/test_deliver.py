@@ -565,10 +565,41 @@ class TestWelcome:
         assert outcome == "dry_run"
         assert mailer.sent == [] and store.read(WELCOME_KEY) is None
 
-    def test_a_send_that_fails_is_not_recorded_so_it_can_be_tried_again(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_send_that_fails_is_never_retried_by_itself(self, tmp_path: Path) -> None:
         store, mailer = LocalObjectStore(tmp_path), FakeMailer(fail_on=(1,))
         with pytest.raises(MailError):
             send_welcome(store=store, mailer=mailer, rendered=self.rendered(), today=DAY)
-        assert store.read(WELCOME_KEY) is None
+        # The claim stays, so a retry cannot send a second copy of a message that
+        # may have gone; a person looks, and deletes the record to try again.
+        again = send_welcome(store=store, mailer=mailer, rendered=self.rendered(), today=DAY)
+        assert again == "unconfirmed"
+        assert len(mailer.sent) == 1
+
+    def test_the_record_is_claimed_before_the_message_goes(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        seen: list[bytes | None] = []
+
+        class Watching(FakeMailer):
+            def send(self, *, subject: str, text: str, html: str | None = None) -> str:
+                seen.append(store.read(WELCOME_KEY))
+                return super().send(subject=subject, text=text, html=html)
+
+        send_welcome(store=store, mailer=Watching(), rendered=self.rendered(), today=DAY)
+        assert seen[0] is not None and b"sending" in seen[0]
+        assert b'"state": "sent"' in (store.read(WELCOME_KEY) or b"")
+
+    def test_a_run_that_loses_the_claim_sends_nothing(self, tmp_path: Path) -> None:
+        class Raced(LocalObjectStore):
+            def read(self, key: str) -> bytes | None:
+                return None if not getattr(self, "claimed", False) else super().read(key)
+
+            def create(self, key: str, data: bytes) -> None:
+                super().write(key, b'{"state": "sent"}')
+                self.claimed = True
+                raise AlreadyExists(key)
+
+        mailer = FakeMailer()
+        outcome = send_welcome(
+            store=Raced(tmp_path), mailer=mailer, rendered=self.rendered(), today=DAY
+        )
+        assert outcome == "already_sent" and mailer.sent == []

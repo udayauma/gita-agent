@@ -746,6 +746,12 @@ def _welcome(
         print(f"deliver: the welcome FAILED ({type(error).__name__}: {error})")
         return 1
     print(f"deliver: welcome: {outcome} (recorded as {WELCOME_KEY})")
+    if outcome == "unconfirmed":
+        print(
+            "deliver: an earlier run began sending the welcome and did not confirm it. "
+            f"Check the inbox; to send it again, delete {WELCOME_KEY} from the store."
+        )
+        return 1
     if args.dry_run:
         print()
         print(f"Subject: {rendered.subject}")
