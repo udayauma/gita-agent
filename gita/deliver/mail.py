@@ -38,7 +38,10 @@ def build_message(
     message["Subject"] = subject
     message["Date"] = formatdate(localtime=False)
     message["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1])
-    message.set_content(text)
+    # Sent as base64 so that no line of the body travels as plain "From ...". Mail
+    # servers put ">" in front of such a line, and the lesson has one: the label
+    # "From Chaganti garu" arrived as ">From Chaganti garu" (seen 2026-12-31).
+    message.set_content(text, cte="base64")
     if html is not None:
         message.add_alternative(html, subtype="html")
     return message

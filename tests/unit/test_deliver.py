@@ -603,3 +603,19 @@ class TestWelcome:
             store=Raced(tmp_path), mailer=mailer, rendered=self.rendered(), today=DAY
         )
         assert outcome == "already_sent" and mailer.sent == []
+
+
+def test_no_body_line_travels_as_a_bare_from_line() -> None:
+    text = "Shravanam\n\nFrom Chaganti garu\n\nHe says an invented thing.\n"
+    message = build_message(
+        sender="sender@example.com",
+        recipient="learner@example.com",
+        subject="s",
+        text=text,
+        html=None,
+    )
+    wire = message.as_bytes().decode("ascii")
+    body = wire.split("\n\n", 1)[1]
+    assert not any(line.startswith("From ") for line in body.splitlines())
+    # The reader still gets exactly what was written.
+    assert message.get_content() == text
