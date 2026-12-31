@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Proposal, second version. Eight points are decided by the owner (section 2). The rest is for her to read and decide. Nothing here is built. |
+| **Status** | Proposal, second version. Nine points are decided by the owner (section 2). The Claude connector is a stretch goal (D9): the sections that describe it stay as a record of the design, and the build order in section 18 begins with the backend and the iPhone app. The rest is for her to read and decide. Nothing here is built. |
 | **Date** | 2026-12-31 |
 | **Relation to the spec** | `mvp_spec.md` stays the source of truth. This document changes no requirement. It does describe an always-on service, which the MVP spec does not have; section 19 lists what the owner would record in the spec before building. |
 | **Checked against** | Official ADK, Claude connector, Apple, YouTube and Cloud Run pages on 2026-12-31. Section 20 says what was checked and what was not. |
@@ -78,6 +78,7 @@ Two honest warnings, both dealt with below:
 | D6 | **It may speak first.** | "I don't see a reason why not. This is an agent. We need it to be conversational ... it may actually pose a prompt or a question first for the user to dive deep into the conversation." |
 | D7 | **English.** The link to his talk stays, and the talks are in Telugu. Conversation in Telugu is not in scope. | "I would keep English as the major language of choice." |
 | D8 | **Reflections are private to the person.** No sharing with reviewers or anyone else. | "This is a very private experience." |
+| D9 | **The iPhone app comes first; the Claude connector is a stretch goal.** This narrows D2. The first release is the shared backend and the iPhone app. The connector is built after it, if at all, and nothing in the first release waits on it. | "Claude can be a stretch goal. Let's mark it as that. But let's focus on building the iOS app first." |
 
 Pinned means the exact version is written down and changes only by a
 deliberate step, the same rule the project uses for models (M-15).
@@ -1344,6 +1345,15 @@ tracks on top of it that run at the same time. Each numbered task is one
 branch and one pull request. Tasks in the same step marked **parallel**
 touch different files and can go to separate agents.
 
+**Changed by D9.** The connector track (C) is a stretch goal and does
+not start until the iPhone app's first release is in the owner's hands.
+In step B0, test (1), the do-nothing connector, is put off with it; tests
+(2) and (3) go ahead. In step B2, the service shell (task 11) builds the
+app's door first and leaves the connector's door as a stub. The first
+deployment of the service is then for the iPhone app, and still needs the
+owner's yes. Test (3) and the whole iPhone track need Xcode on the
+owner's laptop, which is not installed yet; the backend steps do not.
+
 ### 18.1 Steps
 
 | Step | Tasks | Parallel? | Needs the owner |
@@ -1380,7 +1390,9 @@ work at once without touching the same files.
 | **Claude connector** | Four tools: get a lesson (with its opening question), ask, keep a reflection, recall reflections. One user. Voice, if step B0 shows Claude's voice mode can call it; typed otherwise. | A drawn card inside Claude (MCP Apps); a listing in Claude's directory; sign-in for others |
 | **iPhone app** | Sign in. Today, with the lesson she is at, the agent's opening line and the three ways in. Earlier lessons. Conversation typed or spoken, with the phone's own speech, answers read aloud. Kept reflections. "What I hold" for reflections and conversations, with delete. "Hear him say it" in the embedded player, or a link out if the B0 test fails. On her phone through TestFlight. | The opt-in daily reminder (small; first thing after release). Fully hands-free turn-taking. A nicer voice. A past reflection brought back when a lesson touches it. Noticed themes. iPad. The App Store. |
 
-"Day one" is one release that has both doors, small on each. It does not
+Since D9, "day one" is the backend and the iPhone app; the connector row
+above is what a later, stretch release would hold. As first written:
+"day one" is one release that has both doors, small on each. It does not
 wait on the later column. The one thing outside our control is Apple
 enrolment, which is why it starts at step B0.
 
