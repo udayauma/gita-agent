@@ -156,15 +156,86 @@ one by itself.
 | Judge | `gemini-4-neon` | Confirming the thought and the opening line, and reading the question, before a lesson is sent; scoring lessons in evaluation |
 | Embeddings | `gemini-embedding-2` | Matching verses to stretches of talk by meaning (built, but switched off in the daily lesson since 2026-12-31) |
 
-## 8. Evaluation
+## 8. How quality is checked
 
-Evaluation sits beside the daily job, not inside it. The command
-`gita eval faithfulness` composes twelve reference lessons again and has
-the judge score every sentence against his clips. Each run is compared
-with a saved baseline; a fall of more than five points, or any sentence
-the judge finds unsupported, is reported as drift. It is run by hand
-today. Three more suites (transcription, grouping, questions) are planned
-and are described in `mvp_spec.md` §6.8.
+Three different things guard a lesson, and they answer different
+questions. Tests ask whether the code does what it should. Gates ask
+whether today's lesson is fit to send. Evaluation asks whether the models
+are still doing as well as they did.
+
+```mermaid
+flowchart LR
+    change["A change to code<br/>or a prompt"]:::outside --> tests["Tests<br/>every pull request"]:::step
+    lesson["Today's lesson<br/>being composed"]:::outside --> gates["Gates<br/>inside the daily job"]:::step
+    models["A new model,<br/>or a month passing"]:::outside --> evals["Evaluation<br/>beside the daily job"]:::step
+    evals --> baseline[("Reports and baseline<br/>private bucket, evals/")]:::store
+
+    classDef outside fill:#EFEFEF,stroke:#5E5E5E,color:#2C2C2C
+    classDef step fill:#EEEDFE,stroke:#534AB7,color:#26215C
+    classDef store fill:#E1F5EE,stroke:#0F6E56,color:#04342C
+```
+
+### 8.1 Tests
+
+Deterministic, run on every pull request by GitHub Actions, and never call
+a model or the network: every model answer in them is scripted. A pull
+request cannot merge while they fail.
+
+| Kind | Where | Count on 2026-12-31 | What it protects |
+|---|---|---|---|
+| Fidelity tests | `tests/fidelity/` | 60 | The promises the owner holds: verses are copied byte for byte (M-5); his content comes only from stored clips (M-7); generated parts are labelled and validated (M-8); no transcript text is in the repository (M-13). Changing or loosening one needs the owner's decision. |
+| Unit tests | `tests/unit/` | 453 | Everything else: ingestion, the canon, grouping, composing, rendering, delivery, the welcome, evaluation reports and the command line. |
+
+Alongside them the same workflow runs `ruff` (style and common mistakes)
+and `mypy` in strict mode (types).
+
+### 8.2 Gates inside the daily job
+
+Checks a lesson passes before it is sent. A prompt asks the model for
+something; a gate decides whether it got it.
+
+| Gate | Checked by | If it fails |
+|---|---|---|
+| Shape: lengths, one question, banned words, no quotation marks | Fixed rules in code | The draft is rewritten, up to three drafts; then the day's lesson fails and the operator is emailed |
+| The thought says only what he said | Judge model, against his clips | Rewritten; if never confirmed, the question is sent without a thought |
+| The line at the top names what he talks about | Judge model, against his clips | Left out that day |
+| The question is plain and follows from the thought | Judge model, reading as a learner would | Rewritten; if none passes, the last valid one is sent |
+
+### 8.3 Evaluation
+
+Evaluation measures the models' work on a fixed set of lessons so that
+runs can be compared over time. It sits beside the daily job, not inside
+it. `mvp_spec.md` §6.8 is the design; this table is what exists.
+
+| Suite | Question it answers | State on 2026-12-31 |
+|---|---|---|
+| Faithfulness | Is every sentence of his condensed passage, and the thought, in his clips? | **Built.** `gita eval faithfulness` composes twelve reference lessons again and the judge scores each sentence. Baseline: 99.0% of 204 sentences supported, none unsupported (prompts v3; not yet re-run for v4). Run by hand. |
+| Questions | Is the question plain and worth carrying? | **Partly.** The owner's 29 ratings exist and were used to test the question gate. No suite reports a score yet. |
+| Grouping | Is each lesson one complete thought? | **Not built.** The owner has marked boundaries on one of two talks. |
+| Transcription | Are the Telugu and the English what he said? | **Not built.** Waits for about ten clips corrected by the owner or her father. |
+
+**Drift.** A run is compared with the saved baseline. A fall of more than
+five points, or an unsupported sentence the baseline did not have, is
+drift, and with `--notify` the owner is emailed.
+
+**Models.** Every model is pinned by name. `gita models watch` keeps a
+copy of the catalogue of available models and reports one that is newly
+generally available, or one in use that has disappeared. It never
+switches anything.
+
+**A newer model and the transcripts.** A better transcription model could
+correct errors in the stored clips, and could also introduce new ones.
+The design (`mvp_spec.md` §6.8) is that the transcription suite scores a
+candidate model against the corrected reference clips beside the current
+one, and the talks are transcribed again only if it is clearly better and
+the owner agrees after checking a sample. Lessons already sent are never
+changed and keep the transcript version they were made from. None of this
+runs yet, because the reference clips do not exist.
+
+**Not yet automatic.** Four triggers in the design are not wired up: the
+faithfulness score stored with every sent lesson, the full set on every
+change to a prompt or model, the comparison when a new model appears, and
+the monthly run. Today each is started by hand.
 
 ## 9. Where data lives
 
