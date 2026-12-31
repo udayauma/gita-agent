@@ -122,7 +122,8 @@ cannot be read, the lesson goes ahead. Each stored reply says who it is
 from by name and by a short code made from the address, never by the
 address itself.
 
-On Sundays, after step 6 and whether or not a lesson went out, the job
+On Sundays, after step 6 and whether or not a lesson went out (even when
+the lesson could not be prepared at all), the job
 sends the owner a **weekly summary** (M-21): for each reviewer, how many
 replies came in the last seven days and on which lessons, or that there
 were none, and whether a reminder is possible. It is recorded in the
@@ -131,10 +132,16 @@ be built or sent, the job says so in one line and nothing else changes.
 
 A **reminder** (M-22) is not part of the daily run. It goes to one
 reviewer only when the owner asks, by running the job with `--remind` and
-the person's name. The job then sends that one short note and no lesson.
-It refuses if the person replied or was reminded in the last fourteen
-days, or if two reminders have gone since their last reply. The same
-rule, in one place in the code (`gita/deliver/followup.py`), tells the
+the person's name. The job first collects feedback from the mailbox, so
+a reply that has just arrived counts, then sends that one short note and
+no lesson. It refuses if the person replied or was reminded in the last
+fourteen days, or if two reminders have gone since their last reply. It
+also refuses when it cannot be sure: the mailbox or a stored record could
+not be read. Each reminder is recorded in the bucket before it is sent,
+so it cannot go twice; one whose sending failed part-way counts as sent
+until a person has checked. How many reminders someone has had is counted
+from those records each time, not kept as a number that could go stale.
+The same rule, in one place in the code (`gita/deliver/followup.py`), tells the
 summary what to say.
 
 If a stretch of talk holds no teaching (an invocation, closing
@@ -217,7 +224,7 @@ request cannot merge while they fail.
 | Kind | Where | Count on 2026-12-31 | What it protects |
 |---|---|---|---|
 | Fidelity tests | `tests/fidelity/` | 60 | The promises the owner holds: verses are copied byte for byte (M-5); his content comes only from stored clips (M-7); generated parts are labelled and validated (M-8); no transcript text is in the repository (M-13). Changing or loosening one needs the owner's decision. |
-| Unit tests | `tests/unit/` | 568 | Everything else: ingestion, the canon, grouping, composing, rendering, delivery, the welcome, reviewers and following up with them, evaluation reports and the command line. |
+| Unit tests | `tests/unit/` | 581 | Everything else: ingestion, the canon, grouping, composing, rendering, delivery, the welcome, reviewers and following up with them, evaluation reports and the command line. |
 
 Alongside them the same workflow runs `ruff` (style and common mistakes)
 and `mypy` in strict mode (types).
@@ -278,7 +285,7 @@ the monthly run. Today each is started by hand.
 | Transcript clips | Private bucket, and a git-ignored `data/` folder on the operator's machine | Never |
 | Canon and embeddings | Private bucket, and `data/` locally | No; rebuilt when needed |
 | Position and lesson records | Private bucket | No |
-| Reviewers' addresses, welcome records, feedback, and the record of each weekly summary and reminder | Private bucket (`recipients.json`, `welcome/`, `feedback/`, `summaries/`) | Never |
+| Reviewers' addresses, welcome records, feedback, and the record of each weekly summary and reminder | Private bucket (`recipients.json`, `welcome/`, `feedback/`, `summaries/`, `reminders/`) | Never |
 | The mail password | Google Secret Manager, readable only by the job's service account | No |
 
 The teacher's words are his. They are kept privately for the owner's study

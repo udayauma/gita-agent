@@ -13,11 +13,14 @@ from gita.deliver.followup import (
     REMINDER_SUBJECT,
     SUMMARY_SUBJECT,
     FollowupError,
-    ReminderNotRecorded,
+    Reminded,
+    ReminderUnconfirmed,
     Reply,
     build_summary,
     find_reviewer,
+    read_reminders,
     read_replies,
+    reminder_key,
     reminder_refusal,
     send_reminder,
     send_weekly_summary,
@@ -30,8 +33,6 @@ from gita.deliver.recipients import (
     add_recipient,
     person_id,
     read_recipients,
-    record_reminder,
-    reset_reminders,
 )
 from gita.deliver.reviewers import send_to_reviewers, with_note
 from gita.deliver.run import Rendered
@@ -85,6 +86,11 @@ def file_reply(
     store.write(f"{FEEDBACK_PREFIX}{count:04d}.json", json.dumps(record).encode("utf-8"))
 
 
+def note_reminder(store: LocalObjectStore, address: str, day: date, state: str = "sent") -> None:
+    """A reminder record as ``send_reminder`` leaves it."""
+    store.write(reminder_key(person_id(address), day), json.dumps({"state": state}).encode())
+
+
 class TestRole:
     def test_a_list_stored_before_roles_existed_still_loads(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
@@ -92,13 +98,18 @@ class TestRole:
         store.write(RECIPIENTS_KEY, json.dumps(old).encode("utf-8"))
         [reviewer] = read_recipients(store)
         assert reviewer.role == "reviewer"
-        assert (reviewer.last_reminded_on, reviewer.reminders_since_reply) == (None, 0)
 
     def test_a_new_reviewer_is_stored_with_the_role(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
         add_recipient(store, AKKA, "Akka", ADDED)
         [stored] = json.loads(store.read(RECIPIENTS_KEY) or b"")
-        assert stored["role"] == "reviewer" and stored["last_reminded_on"] is None
+        # Nothing about reminders is kept on the person: it is read from the records.
+        assert stored == {
+            "email": AKKA,
+            "name": "Akka",
+            "added_on": "2026-12-01",
+            "role": "reviewer",
+        }
         assert read_recipients(store)[0].role == "reviewer"
 
     def test_no_other_role_is_accepted(self) -> None:
@@ -217,98 +228,108 @@ class TestWhoAReplyIsFrom:
         record = json.loads(raw)
         assert record["person"] == person_id(AKKA) and record["from"] == "Akka"
         assert "@" not in raw and "example.com" not in raw.lower()
-        assert read_replies(store) == [
-            Reply(person=person_id(AKKA), received_on=SUNDAY, lesson_no=4)
+        assert read_replies(store, strict=True) == [
+            Reply(person=person_id(AKKA), name="Akka", received_on=SUNDAY, lesson_no=4)
         ]
 
-    def test_older_records_and_damaged_ones_do_not_stop_the_reading(self, tmp_path: Path) -> None:
+    def test_older_records_and_damaged_ones_do_not_stop_the_summary(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
-        file_reply(store, None, SUNDAY, 3)
+        file_reply(store, None, SUNDAY, 3, name="Akka (sender not verified)")
         store.write(f"{FEEDBACK_PREFIX}zz-broken.json", b"not json")
         store.write(f"{FEEDBACK_PREFIX}zz-no-date.json", b'{"person": "abc"}')
-        assert read_replies(store) == [Reply(person="", received_on=SUNDAY, lesson_no=3)]
+        assert read_replies(store) == [
+            Reply(person="", name="Akka", received_on=SUNDAY, lesson_no=3)
+        ]
 
-    def test_a_filed_reply_starts_the_count_of_reminders_again(self, tmp_path: Path) -> None:
+    def test_for_a_reminder_a_reply_that_cannot_be_read_is_an_error(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
-        three_reviewers(store)
-        for address in (AKKA, AKKA, RAVI):
-            record_reminder(store, address, date(2026, 12, 5))
-        collect(store, Inbox(reply_from("1", AKKA)), SUNDAY)
-        akka, ravi, _ = read_recipients(store)
-        assert akka.reminders_since_reply == 0 and akka.last_reminded_on == date(2026, 12, 5)
-        assert ravi.reminders_since_reply == 1
+        file_reply(store, AKKA, SUNDAY, 3)
+        store.write(f"{FEEDBACK_PREFIX}zz-broken.json", b"not json")
+        with pytest.raises(FollowupError, match="1 stored reply could not be read"):
+            read_replies(store, strict=True)
 
-    def test_a_reply_seen_again_on_a_later_run_does_not_reset_the_count_twice(
+        class Unreadable(LocalObjectStore):
+            def read(self, key: str) -> bytes | None:
+                raise OSError("the bucket did not answer")
+
+        clean = LocalObjectStore(tmp_path / "clean")
+        file_reply(clean, AKKA, SUNDAY, 3)
+        file_reply(clean, AKKA, SUNDAY, 4)
+        with pytest.raises(FollowupError, match="2 stored replies could not be read"):
+            read_replies(Unreadable(tmp_path / "clean"), strict=True)
+        assert read_replies(Unreadable(tmp_path / "clean")) == []
+
+    def test_reminder_records_are_read_by_person_and_doubt_counts_as_unconfirmed(
         self, tmp_path: Path
     ) -> None:
         store = LocalObjectStore(tmp_path)
-        three_reviewers(store)
-        inbox = Inbox(reply_from("1", AKKA))
-        # Filed on the first run, but the forward fails, so it is seen again later.
-        assert collect(store, inbox, SUNDAY, fail_forward=True).failed == 1
-        record_reminder(store, AKKA, SUNDAY + timedelta(days=20))
-        collect(store, inbox, SUNDAY + timedelta(days=21))
-        assert read_recipients(store)[0].reminders_since_reply == 1
+        note_reminder(store, AKKA, date(2026, 12, 1))
+        note_reminder(store, AKKA, date(2026, 12, 20), state="sending")
+        store.write(reminder_key(person_id(RAVI), SUNDAY), b"not json")
+        assert read_reminders(store, strict=True) == {
+            person_id(AKKA): [
+                Reminded(on=date(2026, 12, 1), confirmed=True),
+                Reminded(on=date(2026, 12, 20), confirmed=False),
+            ],
+            person_id(RAVI): [Reminded(on=SUNDAY, confirmed=False)],
+        }
+        store.write("reminders/stray.json", b"{}")
+        assert len(read_reminders(store)) == 2
+        with pytest.raises(FollowupError, match="earlier reminder could not be read"):
+            read_reminders(store, strict=True)
 
-    def test_the_owners_own_reply_changes_no_reviewer(self, tmp_path: Path) -> None:
+    def test_filing_a_reply_leaves_the_list_of_reviewers_alone(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
         three_reviewers(store)
-        record_reminder(store, AKKA, date(2026, 12, 5))
         before = store.read(RECIPIENTS_KEY)
-        collect(store, Inbox(reply_from("1", OWNER)), SUNDAY)
+        collect(store, Inbox(reply_from("1", AKKA), reply_from("2", OWNER)), SUNDAY)
         assert store.read(RECIPIENTS_KEY) == before
-        assert reset_reminders(store, {person_id(RAVI)}) == 0
-
-    def test_a_count_that_cannot_be_reset_does_not_lose_the_reply(self, tmp_path: Path) -> None:
-        class NoList(LocalObjectStore):
-            def write(self, key: str, data: bytes) -> None:
-                if key == RECIPIENTS_KEY and b'"reminders_since_reply": 0' in data:
-                    raise OSError("no space")
-                super().write(key, data)
-
-        store = NoList(tmp_path)
-        add_recipient(LocalObjectStore(tmp_path), AKKA, "Akka", ADDED)
-        record_reminder(store, AKKA, date(2026, 12, 5))
-        summary = collect(store, Inbox(reply_from("1", AKKA)), SUNDAY)
-        assert (summary.stored, summary.failed) == (1, 0)
 
 
-def reviewer(reminded: date | None = None, count: int = 0) -> Recipient:
-    return Recipient(
-        email=AKKA,
-        name="Akka",
-        added_on=ADDED,
-        last_reminded_on=reminded,
-        reminders_since_reply=count,
-    )
+def went(*days_ago: int, confirmed: bool = True) -> list[Reminded]:
+    return [Reminded(on=SUNDAY - timedelta(days=n), confirmed=confirmed) for n in days_ago]
 
 
 class TestTheReminderRule:
     def test_someone_who_has_never_replied_or_been_reminded_may_be_reminded(self) -> None:
-        assert reminder_refusal(reviewer(), None, SUNDAY) is None
+        assert reminder_refusal(None, [], SUNDAY) is None
 
     def test_not_within_fourteen_days_of_their_last_reply(self) -> None:
         replied = SUNDAY - timedelta(days=13)
-        refusal = reminder_refusal(reviewer(), replied, SUNDAY)
+        refusal = reminder_refusal(replied, [], SUNDAY)
         assert refusal is not None and "they replied on 2026-12-21" in refusal
         assert "one can go from 2027-01-04" in refusal
-        assert reminder_refusal(reviewer(), SUNDAY - timedelta(days=14), SUNDAY) is None
+        assert reminder_refusal(SUNDAY - timedelta(days=14), [], SUNDAY) is None
 
     def test_not_within_fourteen_days_of_the_last_reminder(self) -> None:
-        refusal = reminder_refusal(reviewer(SUNDAY - timedelta(days=13), 1), None, SUNDAY)
+        refusal = reminder_refusal(None, went(13), SUNDAY)
         assert refusal is not None and "a reminder went on 2026-12-21" in refusal
         assert "another can go from 2027-01-04" in refusal
-        assert reminder_refusal(reviewer(SUNDAY - timedelta(days=14), 1), None, SUNDAY) is None
+        assert reminder_refusal(None, went(14), SUNDAY) is None
+
+    def test_a_reminder_never_confirmed_blocks_and_says_it_may_have_gone(self) -> None:
+        refusal = reminder_refusal(None, went(13, confirmed=False), SUNDAY)
+        assert refusal == (
+            "a reminder was begun on 2026-12-21 and never confirmed, so it may or may not "
+            "have gone; check before trying again, and none is sent before 2027-01-04"
+        )
+        # After the fourteen days it counts as one reminder, like any other.
+        assert reminder_refusal(None, went(14, confirmed=False), SUNDAY) is None
+        assert reminder_refusal(None, went(40, 14, confirmed=False), SUNDAY) is not None
 
     def test_no_third_reminder_until_they_reply(self) -> None:
-        long_ago = SUNDAY - timedelta(days=60)
-        refusal = reminder_refusal(reviewer(long_ago, 2), None, SUNDAY)
+        refusal = reminder_refusal(None, went(80, 60), SUNDAY)
         assert refusal == "2 reminders have gone without a reply; no more are sent until they reply"
-        # An older reply does not lift it; one since the last reminder does, even if
-        # the stored count was never reset.
-        assert reminder_refusal(reviewer(long_ago, 2), SUNDAY - timedelta(days=90), SUNDAY)
-        assert reminder_refusal(reviewer(long_ago, 2), SUNDAY - timedelta(days=30), SUNDAY) is None
-        assert reminder_refusal(reviewer(long_ago, 0), None, SUNDAY) is None
+        # A reply older than both does not lift it; one since the last reminder does.
+        assert reminder_refusal(SUNDAY - timedelta(days=90), went(80, 60), SUNDAY)
+        assert reminder_refusal(SUNDAY - timedelta(days=30), went(80, 60), SUNDAY) is None
+
+    def test_the_count_is_of_reminders_since_the_last_reply_only(self) -> None:
+        # Two reminders, a reply, then one more: a fourth is allowed, a fifth is not.
+        replied = SUNDAY - timedelta(days=50)
+        assert reminder_refusal(replied, went(80, 60, 20), SUNDAY) is None
+        refusal = reminder_refusal(replied, went(80, 60, 35, 20), SUNDAY)
+        assert refusal is not None and "2 reminders have gone" in refusal
 
 
 class TestWeeklySummary:
@@ -320,12 +341,12 @@ class TestWeeklySummary:
         file_reply(store, AKKA, SUNDAY - timedelta(days=2), 3)
         file_reply(store, AKKA, SUNDAY - timedelta(days=7), 1)  # last week's
         file_reply(store, RAVI, date(2026, 12, 10), 2)
-        record_reminder(store, UNNAMED, date(2026, 12, 28))
+        note_reminder(store, UNNAMED, date(2026, 12, 28))
         return store, read_recipients(store)
 
     def test_what_the_summary_says(self, tmp_path: Path) -> None:
         store, reviewers = self.filled(tmp_path)
-        assert build_summary(reviewers, read_replies(store), SUNDAY) == (
+        assert build_summary(reviewers, read_replies(store), read_reminders(store), SUNDAY) == (
             "Replies from your reviewers, 2026-12-28 to 2027-01-03.\n"
             "\n"
             "Akka (reviewer)\n"
@@ -351,9 +372,9 @@ class TestWeeklySummary:
         file_reply(store, AKKA, SUNDAY, None)
         file_reply(store, RAVI, SUNDAY, 7)
         file_reply(store, RAVI, SUNDAY, None)
-        file_reply(store, None, SUNDAY, 2, name="Akka")
-        file_reply(store, None, SUNDAY - timedelta(days=30), 2, name="Akka")
-        text = build_summary(reviewers, read_replies(store), SUNDAY)
+        file_reply(store, None, SUNDAY, 2, name="the learner")
+        file_reply(store, None, SUNDAY - timedelta(days=30), 2, name="the learner")
+        text = build_summary(reviewers, read_replies(store), read_reminders(store), SUNDAY)
         assert "  1 reply this week, not tied to a lesson number.\n" in text
         assert "  2 replies this week, on lesson 7, and 1 not tied to a lesson number.\n" in text
         assert (
@@ -361,6 +382,20 @@ class TestWeeklySummary:
             in text
         )
         assert "example.com" not in text.replace("t***@example.com", "")
+
+    def test_an_older_reply_is_placed_by_the_name_it_was_filed_under(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        reviewers = three_reviewers(store)
+        file_reply(store, None, SUNDAY - timedelta(days=3), 2, name="Akka")
+        file_reply(store, None, SUNDAY - timedelta(days=9), 1, name="t***@example.com")
+        text = build_summary(reviewers, read_replies(store), {}, SUNDAY)
+        assert "Akka (reviewer)\n  1 reply this week, on lesson 2.\n" in text
+        assert (
+            "t***@example.com (reviewer)\n"
+            "  No reply this week. Their last reply was on 2026-12-25.\n"
+            "  A reminder cannot be sent now: they replied on 2026-12-25" in text
+        )
+        assert "not counted above" not in text
 
     def test_it_goes_to_the_owner_on_a_sunday_and_only_once(self, tmp_path: Path) -> None:
         store, reviewers = self.filled(tmp_path)
@@ -490,6 +525,7 @@ class TestReminder:
     def test_an_allowed_reminder_is_one_plain_email_and_is_recorded(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
         three_reviewers(store)
+        listed = store.read(RECIPIENTS_KEY)
         sent: list[dict[str, Any]] = []
         result = self.remind(store, sent)
         assert (result.name, result.allowed, result.sent, result.reason) == ("Akka", True, True, "")
@@ -497,9 +533,46 @@ class TestReminder:
         assert message["to"] == AKKA and message["html"] is None
         assert message["subject"] == REMINDER_SUBJECT == "A gentle note from Gita Sadhana"
         assert message["text"] == REMINDER.strip() + "\n"
-        akka, ravi, _ = read_recipients(store)
-        assert (akka.last_reminded_on, akka.reminders_since_reply) == (SUNDAY, 1)
-        assert (ravi.last_reminded_on, ravi.reminders_since_reply) == (None, 0)
+        [key] = store.list("reminders/")
+        assert key == f"reminders/{person_id(AKKA)}/2027-01-03.json"
+        record = (store.read(key) or b"").decode("utf-8")
+        assert json.loads(record)["state"] == "sent" and "example.com" not in record
+        assert store.read(RECIPIENTS_KEY) == listed
+
+    def test_the_claim_is_in_the_store_before_the_email_goes(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        three_reviewers(store)
+        seen: list[Any] = []
+
+        class Watching:
+            def send(self, *, subject: str, text: str, html: str | None = None) -> str:
+                seen.append(json.loads(store.read(reminder_key(person_id(AKKA), SUNDAY)) or b""))
+                return "<1@test>"
+
+        send_reminder(
+            store=store,
+            reviewers=read_recipients(store),
+            who="akka",
+            text=REMINDER,
+            mailer_for=lambda address: Watching(),
+            today=SUNDAY,
+        )
+        assert seen == [{"state": "sending", "claimed_on": "2027-01-03"}]
+
+    def test_two_runs_at_once_send_one_reminder(self, tmp_path: Path) -> None:
+        class Raced(LocalObjectStore):
+            """The other run's claim lands after this run has read the records."""
+
+            def create(self, key: str, data: bytes) -> None:
+                super().write(key, b'{"state": "sending"}')
+                super().create(key, data)
+
+        three_reviewers(LocalObjectStore(tmp_path))
+        sent: list[dict[str, Any]] = []
+        result = self.remind(Raced(tmp_path), sent)
+        assert (result.allowed, result.sent) == (False, False)
+        assert "another run has begun a reminder to them today" in result.reason
+        assert sent == []
 
     def test_refused_within_fourteen_days_of_a_reminder(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
@@ -509,8 +582,9 @@ class TestReminder:
         result = self.remind(store, sent, day=SUNDAY + timedelta(days=13))
         assert (result.allowed, result.sent) == (False, False)
         assert "a reminder went on 2027-01-03" in result.reason
-        assert len(sent) == 1
-        assert read_recipients(store)[0].reminders_since_reply == 1
+        assert len(sent) == 1 and len(store.list("reminders/")) == 1
+        # Ravi has had none.
+        assert self.remind(store, sent, who="ravi", day=SUNDAY + timedelta(days=1)).sent is True
 
     def test_refused_within_fourteen_days_of_a_reply(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
@@ -519,9 +593,38 @@ class TestReminder:
         sent: list[dict[str, Any]] = []
         result = self.remind(store, sent)
         assert result.sent is False and "they replied on 2026-12-31" in result.reason
-        assert sent == [] and read_recipients(store)[0].last_reminded_on is None
+        assert sent == [] and store.list("reminders/") == []
         # Someone else's reply does not count against Ravi.
         assert self.remind(store, sent, who="ravi").sent is True
+
+    def test_a_reply_filed_before_replies_named_a_person_still_holds_it_back(
+        self, tmp_path: Path
+    ) -> None:
+        store = LocalObjectStore(tmp_path)
+        three_reviewers(store)
+        file_reply(store, None, SUNDAY - timedelta(days=3), 2, name="Akka (sender not verified)")
+        sent: list[dict[str, Any]] = []
+        assert "they replied on 2026-12-31" in self.remind(store, sent).reason
+        assert sent == []
+
+    def test_refused_when_a_stored_reply_cannot_be_read(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        three_reviewers(store)
+        store.write(f"{FEEDBACK_PREFIX}broken.json", b"not json")
+        sent: list[dict[str, Any]] = []
+        for dry_run in (False, True):
+            with pytest.raises(FollowupError, match="could not be read, so it is not known"):
+                self.remind(store, sent, dry_run=dry_run)
+        assert sent == [] and store.list("reminders/") == []
+
+    def test_refused_when_an_earlier_reminder_cannot_be_read(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        three_reviewers(store)
+        store.write("reminders/stray.json", b"{}")
+        sent: list[dict[str, Any]] = []
+        with pytest.raises(FollowupError, match="earlier reminder could not be read"):
+            self.remind(store, sent)
+        assert sent == []
 
     def test_two_reminders_then_no_more_until_a_reply(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
@@ -537,27 +640,53 @@ class TestReminder:
         collect(store, Inbox(reply_from("1", AKKA)), replied)
         assert self.remind(store, sent, day=replied + timedelta(days=13)).sent is False
         assert self.remind(store, sent, day=replied + timedelta(days=14)).sent is True
-        assert read_recipients(store)[0].reminders_since_reply == 1
+        # One reminder since her reply, not three: a second is still allowed, a third not.
+        assert self.remind(store, sent, day=replied + timedelta(days=28)).sent is True
+        last = self.remind(store, sent, day=replied + timedelta(days=42))
+        assert last.sent is False and "2 reminders have gone" in last.reason
+        assert len(sent) == 4
 
-    def test_a_send_that_fails_records_nothing(self, tmp_path: Path) -> None:
+    def test_a_send_that_fails_blocks_a_second_try_and_says_why(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
         three_reviewers(store)
-        before = store.read(RECIPIENTS_KEY)
-        with pytest.raises(MailError):
-            self.remind(store, [], fail=True)
-        assert store.read(RECIPIENTS_KEY) == before
+        sent: list[dict[str, Any]] = []
+        with pytest.raises(ReminderUnconfirmed) as caught:
+            self.remind(store, sent, fail=True)
+        message = str(caught.value)
+        assert "the reminder to Akka failed while being sent (MailError)" in message
+        assert "may or may not have gone; check before trying again" in message
+        assert "example.com" not in message
+        for days_on in (0, 13):
+            again = self.remind(store, sent, day=SUNDAY + timedelta(days=days_on))
+            assert again.sent is False
+            assert "begun on 2027-01-03 and never confirmed" in again.reason
+            assert "may or may not have gone; check before trying again" in again.reason
+        assert sent == []
+        assert self.remind(store, sent, day=SUNDAY + timedelta(days=14)).sent is True
+
+    def test_a_reminder_sent_but_not_marked_as_sent_is_not_sent_again(self, tmp_path: Path) -> None:
+        class ClaimsOnly(LocalObjectStore):
+            def write(self, key: str, data: bytes) -> None:
+                raise OSError("read-only")
+
+        three_reviewers(LocalObjectStore(tmp_path))
+        sent: list[dict[str, Any]] = []
+        assert self.remind(ClaimsOnly(tmp_path), sent).sent is True
+        again = self.remind(LocalObjectStore(tmp_path), sent)
+        assert again.sent is False and "may or may not have gone" in again.reason
+        assert len(sent) == 1
 
     def test_a_dry_run_says_what_would_happen_and_does_nothing(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
         three_reviewers(store)
-        before = store.read(RECIPIENTS_KEY)
         sent: list[dict[str, Any]] = []
         result = self.remind(store, sent, dry_run=True)
         assert (result.allowed, result.sent, result.text) == (True, False, REMINDER.strip() + "\n")
+        assert store.list("reminders/") == []
         file_reply(store, AKKA, SUNDAY, 2)
         refused = self.remind(store, sent, dry_run=True)
         assert refused.allowed is False and "they replied on" in refused.reason
-        assert sent == [] and store.read(RECIPIENTS_KEY) == before
+        assert sent == [] and store.list("reminders/") == []
 
     def test_an_empty_text_is_never_sent(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
@@ -573,18 +702,3 @@ class TestReminder:
                 today=SUNDAY,
             )
         assert sent == []
-
-    def test_a_reminder_that_went_but_was_not_recorded_says_so(self, tmp_path: Path) -> None:
-        class ReadOnly(LocalObjectStore):
-            def write(self, key: str, data: bytes) -> None:
-                raise OSError("read-only")
-
-        three_reviewers(LocalObjectStore(tmp_path))
-        sent: list[dict[str, Any]] = []
-        with pytest.raises(ReminderNotRecorded, match="sent to Akka but could not be recorded"):
-            self.remind(ReadOnly(tmp_path), sent)
-        assert len(sent) == 1
-
-    def test_recording_a_reminder_for_a_stranger_is_refused(self, tmp_path: Path) -> None:
-        with pytest.raises(ValueError, match="not registered"):
-            record_reminder(LocalObjectStore(tmp_path), AKKA, SUNDAY)

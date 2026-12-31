@@ -8,10 +8,11 @@ from datetime import date
 from pathlib import Path
 
 from gita.cli.setup import PACK_DIR, NoMailer, TalkSetup, _today, sequence_path
-from gita.deliver.feedback import ImapInbox, Inbox, collect_feedback
+from gita.deliver.feedback import FeedbackSummary, ImapInbox, Inbox, collect_feedback
 from gita.deliver.followup import (
     FollowupError,
-    ReminderNotRecorded,
+    ReminderUnconfirmed,
+    find_reviewer,
     send_reminder,
     send_weekly_summary,
 )
@@ -33,9 +34,16 @@ def _open_imap() -> Inbox:
 
 
 def _collect_feedback(
-    objects: ObjectStore, mailer: Mailer, today: date, open_inbox: Callable[[], Inbox]
-) -> None:
-    """File replies from the learner and the reviewers. Never holds up the lesson."""
+    objects: ObjectStore,
+    mailer: Mailer,
+    today: date,
+    open_inbox: Callable[[], Inbox],
+    then: str = "the lesson goes on",
+) -> FeedbackSummary | None:
+    """File replies from the learner and the reviewers. Never holds up the lesson.
+
+    Returns what was done, or ``None`` if the mailbox could not be read at all.
+    """
     try:
         owner = os.environ["GITA_LEARNER_EMAIL"].strip().lower()
         people = {r.email: r.shown_as for r in read_recipients(objects)}
@@ -48,13 +56,14 @@ def _collect_feedback(
         finally:
             inbox.close()
     except Exception as error:
-        print(f"deliver: feedback was not collected ({type(error).__name__}); the lesson goes on")
-        return
+        print(f"deliver: feedback was not collected ({type(error).__name__}); {then}")
+        return None
     print(
         f"deliver: feedback: {summary.stored} stored, {summary.ignored} from others left "
         f"alone, {summary.failed} failed"
         + (f", {summary.left_for_later} left for tomorrow" if summary.left_for_later else "")
     )
+    return summary
 
 
 def _reviewers(objects: ObjectStore) -> list[Recipient]:
@@ -177,37 +186,45 @@ def _deliver(
     if args.welcome:
         return _welcome(args, mailer, bucket, open_bucket)
     if args.remind is not None:
-        return _remind(args, bucket, open_bucket)
+        return _remind(args, mailer, bucket, open_bucket, open_inbox)
     # Until the configured date is known, a failure notice is dated by the machine's
     # clock. Everything from here on that can fail is inside the reporting below.
     today = date.today()
+    opened: list[ObjectStore] = []
     try:
-        today = _today(env.get("GITA_TIMEZONE", "America/New_York"), args.date)
-        manifest = read_manifest(args.pack_dir / "manifest.json")
-        objects: ObjectStore
-        if args.store_dir:
-            objects = LocalObjectStore(args.store_dir)
-        else:
-            objects = open_bucket(bucket)
-            fetched = sync_down(objects, args.data_dir)
-            print(f"deliver: {fetched} data files fetched from the bucket")
-        setup = TalkSetup(args.pack_dir, args.data_dir, manifest, project)
-    except Exception as error:
-        problem = f"could not prepare the run ({type(error).__name__}: {error})"
+        try:
+            today = _today(env.get("GITA_TIMEZONE", "America/New_York"), args.date)
+            manifest = read_manifest(args.pack_dir / "manifest.json")
+            objects: ObjectStore
+            if args.store_dir:
+                objects = LocalObjectStore(args.store_dir)
+                opened.append(objects)
+            else:
+                objects = open_bucket(bucket)
+                opened.append(objects)
+                fetched = sync_down(objects, args.data_dir)
+                print(f"deliver: {fetched} data files fetched from the bucket")
+            setup = TalkSetup(args.pack_dir, args.data_dir, manifest, project)
+        except Exception as error:
+            problem = f"could not prepare the run ({type(error).__name__}: {error})"
+            if not args.dry_run:
+                notify_failure(mailer, today, problem)
+            print(f"deliver: FAILED for {today}: {problem}")
+            if opened and not args.dry_run and args.resend is None:
+                # No lesson today, but replies are still filed, so the summary is whole.
+                _collect_feedback(opened[0], mailer, today, open_inbox)
+            return 1
+        if args.resend is not None:
+            return _resend(args.resend, today, setup, mailer, dry_run=args.dry_run)
         if not args.dry_run:
-            notify_failure(mailer, today, problem)
-        print(f"deliver: FAILED for {today}: {problem}")
-        return 1
-    if args.resend is not None:
-        return _resend(args.resend, today, setup, mailer, dry_run=args.dry_run)
-    if args.dry_run:
-        return _lesson(args, objects, mailer, setup, today)
-    _collect_feedback(objects, mailer, today, open_inbox)
-    try:
+            _collect_feedback(objects, mailer, today, open_inbox)
         return _lesson(args, objects, mailer, setup, today)
     finally:
-        # After the lesson, so that the summary can never hold it up.
-        _weekly_summary(objects, mailer, today)
+        # Once the date and the store are known, the owner's Sunday summary goes
+        # whatever became of the lesson. It comes last, so it can never hold the
+        # lesson up.
+        if opened and not args.dry_run and args.resend is None:
+            _weekly_summary(opened[0], mailer, today)
 
 
 def _lesson(
@@ -275,20 +292,38 @@ def _resend(number: int, today: date, setup: TalkSetup, mailer: Mailer, *, dry_r
 
 
 def _remind(
-    args: argparse.Namespace, bucket: str, open_bucket: Callable[[str], ObjectStore]
+    args: argparse.Namespace,
+    mailer: Mailer,
+    bucket: str,
+    open_bucket: Callable[[str], ObjectStore],
+    open_inbox: Callable[[], Inbox],
 ) -> int:
     """Send one reviewer a reminder, because the owner asked. No lesson is composed.
 
-    With --dry-run, print the email and whether it would be allowed today.
+    Before a real reminder the mailbox is read, as in the daily run, so that a reply
+    which arrived since the morning holds the reminder back. If the mailbox cannot
+    be read through, nothing is sent. With --dry-run, print the email and whether it
+    would be allowed today; the mailbox is not touched.
     """
     try:
         today = _today(os.environ.get("GITA_TIMEZONE", "America/New_York"), args.date)
         objects: ObjectStore = (
             LocalObjectStore(args.store_dir) if args.store_dir else open_bucket(bucket)
         )
+        reviewers = _reviewers(objects)
+        find_reviewer(reviewers, args.remind)
+        if not args.dry_run:
+            collected = _collect_feedback(
+                objects, mailer, today, open_inbox, then="no reminder is sent"
+            )
+            if collected is None or collected.failed or collected.left_for_later:
+                raise FollowupError(
+                    "new replies in the mailbox could not all be checked, so it is "
+                    "not known whether they have replied; try again later"
+                )
         reminder = send_reminder(
             store=objects,
-            reviewers=_reviewers(objects),
+            reviewers=reviewers,
             who=args.remind,
             text=(args.pack_dir / "reviewer_reminder.txt").read_text(encoding="utf-8"),
             mailer_for=_reviewer_mailer,
@@ -298,15 +333,16 @@ def _remind(
     except FollowupError as error:
         print(f"deliver: no reminder sent: {error}")
         return 1
-    except ReminderNotRecorded as error:
+    except ReminderUnconfirmed as error:
         print(f"deliver: {error}")
         return 1
     except Exception as error:
-        print(f"deliver: the reminder FAILED ({type(error).__name__}: {error})")
+        print(f"deliver: no reminder sent: it FAILED ({type(error).__name__}: {error})")
         return 1
     if args.dry_run:
         verdict = "would be allowed" if reminder.allowed else f"would be refused: {reminder.reason}"
-        print(f"deliver: a reminder to {reminder.name} {verdict}; a dry run sends nothing\n")
+        print(f"deliver: a reminder to {reminder.name} {verdict}; a dry run sends nothing")
+        print("deliver: new replies in the mailbox were not checked on this dry run\n")
         print(f"Subject: {reminder.subject}\n\n{reminder.text}")
         return 0
     if not reminder.sent:
@@ -390,6 +426,7 @@ def add_parser(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         default=None,
         metavar="WHO",
         help="send one reviewer (a registered name or address) a gentle reminder instead "
-        "of a lesson; refused if they replied or were reminded in the last 14 days",
+        "of a lesson; the mailbox is read first, and it is refused if they replied or "
+        "were reminded in the last 14 days",
     )
     deliver.set_defaults(run=_deliver)
