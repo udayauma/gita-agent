@@ -691,6 +691,8 @@ def _deliver(
             notify_failure(mailer, today, problem)
         print(f"deliver: FAILED for {today}: {problem}")
         return 1
+    if args.resend is not None:
+        return _resend(args.resend, today, setup, mailer, dry_run=args.dry_run)
     printed: list[str] = []
 
     def render(record: LessonRecord) -> Rendered:
@@ -716,6 +718,34 @@ def _deliver(
     if args.dry_run and printed:
         print()
         print(printed[-1])
+    return 0
+
+
+def _resend(number: int, today: date, setup: TalkSetup, mailer: Mailer, *, dry_run: bool) -> int:
+    """Compose a lesson again and email it, outside the daily sequence.
+
+    For looking at a lesson after the prompts or the layout have changed. Nothing is
+    recorded and the position does not move, so the record of what was first sent on
+    its day stays as it was (M-10), and the daily run is unaffected.
+    """
+    try:
+        if not 1 <= number <= len(setup.sequence.lessons):
+            raise ValueError(f"there is no lesson {number}")
+        record = setup.compose(number, today)
+        if record is None:
+            print(f"deliver: lesson {number} holds no teaching; nothing to send again")
+            return 0
+        rendered = setup.rendered(record)
+        subject_line = f"{rendered.subject} (sent again)"
+        if dry_run:
+            print(f"deliver: lesson {number} composed again; a dry run sends nothing\n")
+            print(f"Subject: {subject_line}\n\n{rendered.text}")
+            return 0
+        mailer.send(subject=subject_line, text=rendered.text, html=rendered.html)
+    except Exception as error:
+        print(f"deliver: sending lesson {number} again FAILED ({type(error).__name__}: {error})")
+        return 1
+    print(f"deliver: lesson {number} sent again; nothing recorded, position unchanged")
     return 0
 
 
@@ -848,6 +878,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     deliver.add_argument(
         "--dry-run", action="store_true", help="compose and print; send and save nothing"
+    )
+    deliver.add_argument(
+        "--resend",
+        type=int,
+        default=None,
+        metavar="LESSON_NO",
+        help="compose that lesson again and email it; records nothing, moves nothing",
     )
     deliver.add_argument(
         "--welcome",

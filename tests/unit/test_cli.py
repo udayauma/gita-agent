@@ -405,6 +405,34 @@ def test_deliver_welcome_is_sent_once_and_touches_no_lesson(
     assert len(SentMail.messages) == 1
 
 
+def test_deliver_resend_sends_a_lesson_again_and_changes_nothing(
+    deliver_workspace: tuple[Path, Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace, pack, store = deliver_workspace
+    assert deliver(workspace, pack, store, "--date", "2026-12-29") == 0
+    state = (store / "state.json").read_text()
+    record = (store / "lessons" / "2026-12-29.json").read_text()
+    capsys.readouterr()
+
+    assert deliver(workspace, pack, store, "--resend", "1", "--dry-run") == 0
+    assert "Subject: Gita lesson 1 (sent again)" in capsys.readouterr().out
+    assert len(SentMail.messages) == 1
+
+    assert deliver(workspace, pack, store, "--resend", "1", "--date", "2026-12-29") == 0
+    assert "lesson 1 sent again" in capsys.readouterr().out
+    assert [m["subject"] for m in SentMail.messages] == [
+        "Gita lesson 1",
+        "Gita lesson 1 (sent again)",
+    ]
+    # The first send's record and the position are exactly as they were.
+    assert (store / "state.json").read_text() == state
+    assert (store / "lessons" / "2026-12-29.json").read_text() == record
+    assert sorted(p.name for p in (store / "lessons").iterdir()) == ["2026-12-29.json"]
+
+    assert deliver(workspace, pack, store, "--resend", "99") == 1
+    assert "there is no lesson 99" in capsys.readouterr().out
+
+
 def test_a_system_chosen_verse_is_off_unless_the_pack_turns_it_on(
     deliver_workspace: tuple[Path, Path, Path],
 ) -> None:

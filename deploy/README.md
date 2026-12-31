@@ -76,6 +76,11 @@ curl -s -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
 
 The welcome is sent once, with the argument `--welcome` in place of `--dry-run`
 (or both together, to print it without sending). A second run sends nothing.
+To look at a lesson again after the prompts or layout have changed, use the
+argument pair `--resend`, `N` (as two entries in `args`). It composes lesson N afresh
+and emails it with "(sent again)" in the subject. Nothing is recorded and the position
+does not move.
+
 The welcome is claimed in the bucket (`welcome.json`) before it is sent, so it can
 never go twice. If a send fails part-way, later runs report `unconfirmed` and send
 nothing: check the inbox, and delete `welcome.json` only if the message did not arrive.
