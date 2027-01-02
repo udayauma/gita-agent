@@ -271,7 +271,7 @@ it. `mvp_spec.md` §6.8 is the design; this table is what exists.
 | Suite | Question it answers | State on 2026-12-31 |
 |---|---|---|
 | Faithfulness | Is every sentence of his condensed passage, and the thought, in his clips? | **Built.** `gita eval faithfulness` composes twelve reference lessons again and the judge scores each sentence. Baseline: 99.0% of 204 sentences supported, none unsupported (prompts v3; not yet re-run for v4). Run by hand. |
-| Questions | Is the question plain and worth carrying? | **Partly.** The owner's 29 ratings exist and were used to test the question gate. No suite reports a score yet. |
+| Questions | Is the question plain and worth carrying? | **Partly.** The owner's 29 ratings exist and were used to test the question gate. Her reply to lesson 3 (2027-01-02) added a thirtieth, a question the gate had passed; the gate's prompt was tightened to v2 and re-tested against all of them. No suite reports a score yet. |
 | Grouping | Is each lesson one complete thought? | **Not built.** The owner has marked boundaries on one of two talks. |
 | Transcription | Are the Telugu and the English what he said? | **Not built.** Waits for about ten clips corrected by the owner or her father. |
 
