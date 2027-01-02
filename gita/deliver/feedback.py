@@ -1,14 +1,15 @@
 """Feedback: written replies to a lesson, collected from the sending mailbox.
 
 A reviewer replies to the lesson email. Each morning the job reads unread mail in the
-sending account, keeps what registered people wrote, files it in the private store
-against the lesson, and forwards it to the owner. Mail from anyone else is left alone.
+sending account, keeps what registered people wrote, and files it in the private store
+against the lesson. Mail from anyone else is left alone.
 
-The owner's own reply is not forwarded to her. She is sent a short acknowledgement
-once, saying which lesson and which part of it her reply was filed against.
+A reviewer's reply is stored and nothing is sent about it: the owner sees who replied
+in her Sunday summary (owner, 2027-01-02). The owner's own reply is acknowledged to
+her once, saying which lesson and which part of it her reply was filed against.
 
-What a reply says is data. Nothing in it is acted on: it is stored, and forwarded or
-acknowledged, for a person to read.
+What a reply says is data. Nothing in it is acted on: it is stored for a person to
+read.
 
 Collection runs before the day's lesson and again every hour, and must never delay the
 lesson, so everything here is bounded: how many messages are looked at, how large a
@@ -43,7 +44,7 @@ IMAP_PORT = 993
 TIMEOUT_S = 30
 FEEDBACK_PREFIX = "feedback/"
 # A reply is a few paragraphs. Anything far longer is cut, so that one message cannot
-# fill the store or the forwarded email.
+# fill the store or the acknowledgement.
 MAX_CHARS = 20_000
 # Bounds on one morning's pass. Unread mail beyond them waits for the next day.
 MAX_SCANNED = 300  # unread messages whose headers are looked at, newest first
@@ -182,18 +183,17 @@ def collect_feedback(
     store: ObjectStore,
     people: Mapping[str, str],
     owner: str,
-    forward: Mailer,
+    notify: Mailer,
     today: date,
     clock: Callable[[], float] = time.monotonic,
 ) -> FeedbackSummary:
-    """File replies from known people and forward them to the owner.
+    """File replies from known people, and acknowledge the owner's own.
 
-    ``people`` maps a lower-case address to the name to show. Each reply moves through
-    three steps, and each step is remembered, so a failure part-way is finished on a
-    later run and nothing is done twice: the reply is stored; a reviewer's reply is
-    forwarded to the owner and the record marked as forwarded; the message is marked
-    as read. The owner's own reply is stored and acknowledged to her once, in the
-    same three steps.
+    ``people`` maps a lower-case address to the name to show. Each reply is stored
+    and then marked as read, and each step is remembered, so a failure part-way is
+    finished on a later run and nothing is done twice. A reviewer's reply is stored
+    and no mail is sent about it. The owner's own reply is also acknowledged to her,
+    once, between the two steps.
 
     Each record says who it is from by name and by person id (``person``), never by
     address.
@@ -227,7 +227,6 @@ def collect_feedback(
                     "subject": message.subject[:200],
                     "text": words,
                     "parts": parts_named(words),
-                    "forwarded": False,
                     "acknowledged": False,
                 }
                 try:
@@ -239,17 +238,8 @@ def collect_feedback(
             from_owner = sender == owner.strip().lower()
             if from_owner and not record.get("acknowledged"):
                 subject, text = acknowledgement(record)
-                forward.send(subject=subject, text=text)
+                notify.send(subject=subject, text=text)
                 record["acknowledged"] = True
-                store.write(key, json.dumps(record, ensure_ascii=False).encode("utf-8"))
-            if not from_owner and not record.get("forwarded"):
-                number = record.get("lesson_no")
-                about = f"lesson {number}" if number else "a lesson"
-                forward.send(
-                    subject=f"Feedback on {about} from {record.get('from', name)}",
-                    text=record.get("text") or "(The reply had no text of its own.)",
-                )
-                record["forwarded"] = True
                 store.write(key, json.dumps(record, ensure_ascii=False).encode("utf-8"))
             inbox.mark_read(message.uid)
             stored += 1

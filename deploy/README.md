@@ -170,7 +170,8 @@ gita recipients remove someone@example.com
 
 From the next daily run a new reviewer receives the welcome and then the day's lesson.
 Their written replies to a lesson are collected from the sending mailbox each morning,
-stored under `feedback/` in the bucket, and forwarded to the learner's address.
+and stored under `feedback/` in the bucket. Nothing is sent to the owner about each
+one; read them with `gita feedback list`.
 
 On Sundays the job also emails the learner's address a short summary of who replied
 that week. Nothing needs to be run for it.

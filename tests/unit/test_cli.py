@@ -577,8 +577,8 @@ def test_a_registered_reviewer_gets_a_welcome_then_each_lesson_and_can_reply(
     assert len(list((store / "feedback").iterdir())) == 1
     subjects = [(m["to"], m["subject"]) for m in SentMail.messages[3:]]
     # The invented sequence has one lesson, so the second day sends no lesson: only
-    # her feedback is forwarded, and nothing more goes to the reviewer.
-    assert subjects == [("learner@example.com", "Feedback on lesson 1 from Akka")]
+    # her feedback is stored, and nothing is sent to anyone about it.
+    assert subjects == []
 
 
 SUMMARY = "Gita Sadhana: this week's feedback"
@@ -615,7 +615,6 @@ def test_on_a_sunday_the_owner_gets_one_summary_whether_or_not_a_lesson_goes(
     assert deliver(workspace, pack, store, "--date", "2027-01-03") == 0
     assert "weekly summary: sent" in capsys.readouterr().out
     assert [(m["to"], m["subject"]) for m in SentMail.messages[before:]] == [
-        ("learner@example.com", "Feedback on lesson 1 from Akka"),
         ("learner@example.com", SUMMARY),
     ]
     text = SentMail.messages[-1]["text"]
@@ -740,7 +739,6 @@ def test_the_sunday_summary_still_goes_when_the_lesson_cannot_be_prepared(
     assert "weekly summary: sent" in out
     assert [m["subject"] for m in SentMail.messages] == [
         "Gita lesson not sent on 2027-01-03",
-        "Feedback on lesson 1 from Akka",
         SUMMARY,
     ]
     # The reply waiting that morning was still filed, so the summary counts it.
@@ -843,7 +841,7 @@ def test_a_reply_that_arrived_since_the_morning_holds_the_reminder_back(
     out = capsys.readouterr().out
     assert "feedback: 1 stored" in out
     assert "no reminder sent to Akka: they replied on 2027-01-05" in out
-    assert [m["subject"] for m in SentMail.messages] == ["Feedback on lesson 1 from Akka"]
+    assert SentMail.messages == []
     assert NoNewMail.marked == ["1"] and not (store / "reminders").exists()
 
 

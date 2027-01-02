@@ -118,8 +118,8 @@ steps:
 
 Before step 1 the job **collects feedback**: it reads unread mail in the
 sending account, stores replies from the learner and registered reviewers
-in the private bucket against the lesson, and forwards a reviewer's reply
-to the owner. Mail from anyone else is left as it was. If the mailbox
+in the private bucket against the lesson. A reviewer's reply is not sent
+on to the owner. Mail from anyone else is left as it was. If the mailbox
 cannot be read, the lesson goes ahead. Each stored reply says who it is
 from by name and by a short code made from the address, never by the
 address itself.
@@ -127,7 +127,7 @@ address itself.
 The same collection also runs **by itself every hour**, at half past
 (`gita deliver --collect`, started by a second schedule on the same job).
 That run fetches no data, composes nothing, calls no model and sends no
-lesson or summary. The owner's own reply is not forwarded to her: she is
+lesson or summary. The owner's own reply is acknowledged: she is
 sent a short acknowledgement, once, saying which lesson and which part
 of it the reply was filed against. The part is found by matching plain
 words in the reply, such as "question" or "verse"; no model reads it.

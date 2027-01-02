@@ -205,7 +205,7 @@ def reply_from(uid: str, sender: str, subject: str = "Re: Gita lesson 4") -> Inc
     )
 
 
-def collect(store: LocalObjectStore, inbox: Inbox, day: date, fail_forward: bool = False) -> Any:
+def collect(store: LocalObjectStore, inbox: Inbox, day: date, fail_notify: bool = False) -> Any:
     people = {r.email: r.shown_as for r in read_recipients(store)}
     people[OWNER] = "the learner"
     return collect_feedback(
@@ -213,7 +213,7 @@ def collect(store: LocalObjectStore, inbox: Inbox, day: date, fail_forward: bool
         store=store,
         people=people,
         owner=OWNER,
-        forward=Box([], OWNER, fail=fail_forward),
+        notify=Box([], OWNER, fail=fail_notify),
         today=day,
     )
 

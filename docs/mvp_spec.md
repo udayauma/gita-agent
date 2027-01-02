@@ -58,8 +58,9 @@ with no reply.
 **Feedback.** A reviewer, or the learner, replies to a lesson email in
 their own words. Each morning, and every hour through the day, the job
 reads the sending mailbox, files what registered people wrote in the
-private store against the lesson, and forwards a reviewer's reply to the
-owner. The learner's own reply is acknowledged to her once, naming the
+private store against the lesson. A reviewer's reply is not sent on to
+the owner; she sees who replied in her Sunday summary, and the replies
+are read at the next working session. The learner's own reply is acknowledged to her once, naming the
 lesson and the part it was filed against. Mail from anyone else is
 left untouched. A reply is read by a person; nothing in it is acted on
 by the system: it is brought to the next working session, and a change
@@ -418,7 +419,7 @@ here is not in the MVP.
 | M-14 | A verse the system chose by similarity is labelled as such and never presented as one the teacher cited. System-chosen verses are switched off in the pack (owner, 2026-12-31); the rule holds if they are ever switched on. | new (owner, 2026-12-28) |
 | M-17 | A welcome is sent once, before or alongside the first lessons, and never again. | P0-5 (owner, 2026-12-31) |
 | M-19 | Registered reviewers receive a welcome once and then each day's lesson after the learner has hers. A failure to reach a reviewer is reported and never affects the learner's lesson. Their addresses exist only in the private store. | P1-1 (owner, 2026-12-31) |
-| M-20 | Written replies from the learner and from registered reviewers are stored privately against the lesson, and a reviewer's reply is forwarded to the owner. Mail from anyone else is left alone, and nothing in a reply is acted on automatically. | P1-1 (owner, 2026-12-31) |
+| M-20 | Written replies from the learner and from registered reviewers are stored privately against the lesson. A reviewer's reply is not forwarded to the owner (her decision, 2027-01-02; before that it was). Mail from anyone else is left alone, and nothing in a reply is acted on automatically. | P1-1 (owner, 2026-12-31) |
 | M-21 | A weekly summary of reviewers' replies goes to the owner only, at most once a week. | P1-1 (owner, 2026-12-31) |
 | M-22 | A reminder goes to a reviewer only when the owner asks, at most once in fourteen days, never within fourteen days of a reply, and no more than twice without a reply. | P1-1 (owner, 2026-12-31) |
 | M-23 | The mailbox is read every hour as well as before the lesson. The learner's own reply is acknowledged to her once, naming the lesson and the part it was filed against, and is kept as a rating of that lesson. Stored replies can be listed beside what the lesson said and marked as dealt with; none changes a lesson, a prompt or a setting by itself. | Owner, 2027-01-02 |

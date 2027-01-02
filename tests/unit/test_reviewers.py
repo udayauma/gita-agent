@@ -228,7 +228,7 @@ def collect(
     store: LocalObjectStore,
     sent: list[dict[str, Any]],
     day: date = DAY,
-    fail_forward: bool = False,
+    fail_notify: bool = False,
     clock: Any = None,
 ) -> Any:
     return collect_feedback(
@@ -236,7 +236,7 @@ def collect(
         store=store,
         people=PEOPLE,
         owner=OWNER,
-        forward=Box(sent, OWNER, fail=fail_forward),
+        notify=Box(sent, OWNER, fail=fail_notify),
         today=day,
         **({"clock": clock} if clock else {}),
     )
@@ -261,7 +261,9 @@ class TestFeedback:
         assert feedback_key("", "5") != feedback_key("", "6")
         assert feedback_key("<a@mail>", "5").startswith(FEEDBACK_PREFIX)
 
-    def test_a_reviewers_reply_is_stored_forwarded_and_marked_read(self, tmp_path: Path) -> None:
+    def test_a_reviewers_reply_is_stored_and_marked_read_and_nothing_is_sent(
+        self, tmp_path: Path
+    ) -> None:
         store = LocalObjectStore(tmp_path)
         sent: list[dict[str, Any]] = []
         inbox = FakeInbox(incoming("7", "Sister.Reviewer@example.com"))
@@ -269,13 +271,11 @@ class TestFeedback:
         assert (summary.stored, summary.ignored, summary.failed) == (1, 0, 0)
         [record] = saved(store)
         assert '"lesson_no": 2' in record and '"from": "Akka"' in record
-        assert '"forwarded": true' in record and '"received_on": "2026-12-31"' in record
+        assert '"received_on": "2026-12-31"' in record
         # The address and the quoted lesson are not stored.
         assert "example.com" not in record and "Where we are" not in record
-        assert [(m["to"], m["subject"]) for m in sent] == [
-            (OWNER, "Feedback on lesson 2 from Akka")
-        ]
-        assert inbox.read == ["7"]
+        # Nothing is sent to the owner or to the reviewer (owner, 2027-01-02).
+        assert sent == [] and inbox.read == ["7"]
 
     def test_mail_from_anyone_else_is_never_opened_or_changed(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
@@ -312,7 +312,7 @@ class TestFeedback:
         store = LocalObjectStore(tmp_path)
         sent: list[dict[str, Any]] = []
         collect(FakeInbox(incoming("7", verified=False)), store, sent)
-        assert sent[0]["subject"] == "Feedback on lesson 2 from Akka (sender not verified)"
+        assert '"from": "Akka (sender not verified)"' in saved(store)[0]
         assert '"sender_verified": false' in saved(store)[0]
 
     def test_a_very_large_message_is_filed_without_being_downloaded(self, tmp_path: Path) -> None:
@@ -320,7 +320,8 @@ class TestFeedback:
         sent: list[dict[str, Any]] = []
         inbox = FakeInbox(incoming("7", size=MAX_BYTES + 1))
         collect(inbox, store, sent)
-        assert inbox.fetched == [] and sent[0]["text"] == TOO_LARGE
+        assert inbox.fetched == [] and sent == []
+        assert TOO_LARGE in saved(store)[0]
 
     def test_the_learners_own_reply_is_stored_and_acknowledged_not_forwarded(
         self, tmp_path: Path
@@ -365,7 +366,7 @@ class TestFeedback:
         store = LocalObjectStore(tmp_path)
         sent: list[dict[str, Any]] = []
         inbox = FakeInbox(incoming("9", OWNER))
-        assert collect(inbox, store, sent, fail_forward=True).failed == 1
+        assert collect(inbox, store, sent, fail_notify=True).failed == 1
         assert inbox.read == [] and '"acknowledged": false' in saved(store)[0]
         assert collect(inbox, store, sent).stored == 1
         assert len(sent) == 1 and inbox.read == ["9"]
@@ -380,7 +381,7 @@ class TestFeedback:
         store = LocalObjectStore(tmp_path)
         sent: list[dict[str, Any]] = []
         collect(FakeInbox(incoming("1")), store, sent)
-        assert [m["subject"] for m in sent] == ["Feedback on lesson 2 from Akka"]
+        assert sent == []
 
     @pytest.mark.parametrize(
         ("words", "parts"),
@@ -407,22 +408,7 @@ class TestFeedback:
         assert (summary.stored, summary.failed) == (0, 2)
         assert inbox.read == [] and sent == []
 
-    def test_a_forward_that_fails_is_sent_on_the_next_run_and_only_once(
-        self, tmp_path: Path
-    ) -> None:
-        store = LocalObjectStore(tmp_path)
-        sent: list[dict[str, Any]] = []
-        inbox = FakeInbox(incoming("3"))
-        first = collect(inbox, store, sent, fail_forward=True)
-        assert (first.failed, inbox.read, sent) == (1, [], [])
-        assert '"forwarded": false' in saved(store)[0]
-        # The same day or a later one: the stored reply is forwarded now, once.
-        collect(inbox, store, sent, day=NEXT_DAY)
-        collect(inbox, store, sent, day=NEXT_DAY)
-        assert len(sent) == 1 and inbox.read == ["3"] and len(saved(store)) == 1
-        assert '"received_on": "2026-12-31"' in saved(store)[0]
-
-    def test_a_reply_that_could_not_be_marked_read_is_not_forwarded_again(
+    def test_a_reply_that_could_not_be_marked_read_is_stored_only_once(
         self, tmp_path: Path
     ) -> None:
         store = LocalObjectStore(tmp_path)
@@ -432,7 +418,8 @@ class TestFeedback:
         assert collect(inbox, store, sent).failed == 1
         inbox.fail_marking = False
         collect(inbox, store, sent, day=NEXT_DAY)
-        assert len(sent) == 1 and len(saved(store)) == 1 and inbox.read == ["3"]
+        assert sent == [] and len(saved(store)) == 1 and inbox.read == ["3"]
+        assert '"received_on": "2026-12-31"' in saved(store)[0]
 
 
 class TestReadingAReply:

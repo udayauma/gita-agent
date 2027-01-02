@@ -52,7 +52,7 @@ def _collect_feedback(
         inbox = open_inbox()
         try:
             summary = collect_feedback(
-                inbox=inbox, store=objects, people=people, owner=owner, forward=mailer, today=today
+                inbox=inbox, store=objects, people=people, owner=owner, notify=mailer, today=today
             )
         finally:
             inbox.close()
