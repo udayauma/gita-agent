@@ -32,6 +32,8 @@ class Filed(Record):
     sender: str
     lesson_no: int | None = None
     parts: tuple[str, ...] = ()
+    # poor, okay, good or really good, when the reply gave one face; else empty.
+    rating: str = ""
     text: str = ""
     handled_on: date | None = None
     handled_note: str = ""
@@ -58,6 +60,7 @@ def read_filed(store: ObjectStore) -> tuple[list[Filed], int]:
                     sender=str(record.get("from") or ""),
                     lesson_no=number if isinstance(number, int) else None,
                     parts=tuple(str(p) for p in record.get("parts") or ()),
+                    rating=str(record.get("rating") or ""),
                     text=str(record.get("text") or ""),
                     handled_on=date.fromisoformat(handled) if handled else None,
                     handled_note=str(record.get("handled_note") or ""),
@@ -96,6 +99,8 @@ def describe(reply: Filed, lessons: dict[int, LessonRecord]) -> str:
         f"[{reply.short}] {reply.received_on.isoformat()} from {reply.sender} ({state})",
         f"  About: {about}",
     ]
+    if reply.rating:
+        lines.append(f"  Rating: {reply.rating}")
     lesson = lessons.get(reply.lesson_no) if reply.lesson_no else None
     if lesson is not None:
         if lesson.thought:

@@ -13,6 +13,7 @@ from gita.deliver.feedback import (
     MAX_BYTES,
     MAX_CHARS,
     MAX_FILED,
+    RATING_FACES,
     TOO_LARGE,
     ImapInbox,
     Incoming,
@@ -23,6 +24,7 @@ from gita.deliver.feedback import (
     lesson_number,
     own_words,
     parts_named,
+    rating_given,
     sender_is_verified,
 )
 from gita.deliver.mail import MailError
@@ -394,6 +396,33 @@ class TestFeedback:
             ("Lovely.", []),
         ],
     )
+    @pytest.mark.parametrize(
+        ("words", "rating"),
+        [
+            ("😞\nThe question made no sense.", "poor"),
+            ("😐", "okay"),
+            ("Lovely 🙂", "good"),
+            ("😀 really good", "really good"),
+            ("😃😃", "really good"),
+            ("No face at all, just good words.", None),
+            ("😞 poor     😐 okay     🙂 good     😀 really good", None),
+        ],
+    )
+    def test_a_reply_is_rated_by_its_one_face(self, words: str, rating: str | None) -> None:
+        assert rating_given(words) == rating
+
+    def test_the_rating_is_stored_with_the_reply(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        collect(FakeInbox(incoming("1"), bodies={"1": "🙂\nClear today."}), store, [])
+        assert '"rating": "good"' in saved(store)[0]
+        collect(FakeInbox(incoming("2")), store, [])
+        assert sum('"rating": null' in r for r in saved(store)) == 1
+
+    def test_the_note_sent_to_reviewers_offers_every_face_that_is_counted(self) -> None:
+        note = Path("packs/chaganti-gita-telugu/reviewer_note.txt").read_text(encoding="utf-8")
+        for name, faces in RATING_FACES:
+            assert f"{faces[0]} {name}" in note
+
     def test_the_parts_a_reply_names(self, words: str, parts: list[str]) -> None:
         assert parts_named(words) == parts
 

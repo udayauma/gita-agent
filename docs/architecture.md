@@ -132,6 +132,10 @@ sent a short acknowledgement, once, saying which lesson and which part
 of it the reply was filed against. The part is found by matching plain
 words in the reply, such as "question" or "verse"; no model reads it.
 
+The note at the foot of a reviewer's lesson offers four faces to rate it
+by: poor, okay, good and really good, then room for their own words. A
+reply that carries exactly one of those faces is stored with that rating.
+
 `gita feedback list` shows the replies not yet dealt with, each beside
 the thought and the question that lesson carried, and `gita feedback
 done` records that one was dealt with and how. These are for whoever

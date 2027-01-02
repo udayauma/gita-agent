@@ -70,6 +70,15 @@ PART_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Mananam", ("mananam", "reflection")),
     ("Nididhyasanam", ("nididhyasanam", "contemplation")),
 )
+# The faces offered to reviewers at the foot of a lesson, with a few that a phone's
+# keyboard may offer in their place. A reply carries a rating when it holds the
+# faces of exactly one of these.
+RATING_FACES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("poor", ("😞", "🙁", "☹", "😟", "😕")),
+    ("okay", ("😐", "😑")),
+    ("good", ("🙂", "😊")),
+    ("really good", ("😀", "😃", "😄", "😁")),
+)
 # Named only when the reply names neither of its two parts.
 _WITHIN = {"Mananam": ("the question", "the thought")}
 
@@ -137,6 +146,12 @@ def parts_named(text: str) -> list[str]:
     words = set(re.findall(r"[a-z]+", text.lower()))
     found = [part for part, names in PART_WORDS if words.intersection(names)]
     return [p for p in found if not any(inner in found for inner in _WITHIN.get(p, ()))]
+
+
+def rating_given(text: str) -> str | None:
+    """The rating a reply gives by its face, or ``None`` if it gives none or several."""
+    found = [name for name, faces in RATING_FACES if any(face in text for face in faces)]
+    return found[0] if len(found) == 1 else None
 
 
 def acknowledgement(record: Mapping[str, Any]) -> tuple[str, str]:
@@ -227,6 +242,7 @@ def collect_feedback(
                     "subject": message.subject[:200],
                     "text": words,
                     "parts": parts_named(words),
+                    "rating": rating_given(words),
                     "acknowledged": False,
                 }
                 try:

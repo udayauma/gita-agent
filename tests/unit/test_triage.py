@@ -50,7 +50,7 @@ def test_replies_are_read_oldest_first_and_a_broken_one_is_counted(tmp_path: Pat
 
 def test_a_reply_is_shown_beside_the_thought_and_question_that_were_sent(tmp_path: Path) -> None:
     store = LocalObjectStore(tmp_path)
-    file_reply(store, "bbbbbbbb01")
+    file_reply(store, "bbbbbbbb01", rating="poor")
     lesson = compose(ScriptedGenerator(paraphrase(), generated())).model_copy(
         update={"thought": "An invented thought."}
     )
@@ -62,7 +62,7 @@ def test_a_reply_is_shown_beside_the_thought_and_question_that_were_sent(tmp_pat
     (reply,) = read_filed(store)[0]
     text = describe(reply, lessons)
     assert "[bbbbbbbb] 2027-01-02 from the learner (new)" in text
-    assert "About: lesson 3, the question" in text
+    assert "About: lesson 3, the question" in text and "Rating: poor" in text
     assert f"Question sent: {lesson.question}" in text
     assert f"Thought sent:  {lesson.thought}" in text
     assert "    The question is poor.\n    Please fix it." in text
@@ -73,6 +73,7 @@ def test_a_reply_about_no_lesson_is_shown_without_one(tmp_path: Path) -> None:
     file_reply(store, "bbbbbbbb01", lesson_no=None, parts=[], text="")
     text = describe(read_filed(store)[0][0], {})
     assert "About: no particular lesson" in text and "Question sent" not in text
+    assert "Rating" not in text
     assert "(no text of its own)" in text
 
 
