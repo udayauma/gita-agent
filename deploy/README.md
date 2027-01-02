@@ -126,6 +126,14 @@ gcloud scheduler jobs create http gita-feedback-hourly --project=$PROJECT --loca
   --message-body='{"overrides":{"containerOverrides":[{"args":["--collect"]}]}}'
 ```
 
+Starting a job with different arguments needs one more permission than starting it
+plainly. Grant it on this job only (a permission change: owner's yes first):
+
+```
+gcloud run jobs add-iam-policy-binding gita-daily --project=$PROJECT --region=$REGION \
+  --member=serviceAccount:$SA --role=roles/run.jobsExecutorWithOverrides
+```
+
 A run that cannot read the mailbox ends as failed and the next hour tries again; no
 email is sent about it. To stop it: `gcloud scheduler jobs pause gita-feedback-hourly
 --location=$REGION`.

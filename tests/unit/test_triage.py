@@ -12,6 +12,7 @@ from gita.deliver.store import LocalObjectStore
 from gita.deliver.triage import (
     TriageError,
     describe,
+    handled_key,
     mark_handled,
     read_filed,
     sent_lessons,
@@ -80,11 +81,13 @@ def test_a_reply_about_no_lesson_is_shown_without_one(tmp_path: Path) -> None:
 def test_marking_a_reply_keeps_its_words_and_records_what_was_done(tmp_path: Path) -> None:
     store = LocalObjectStore(tmp_path)
     key = file_reply(store, "bbbbbbbb01")
+    before = store.read(key)
     done = mark_handled(store, "BBBBBBBB", "  judge prompt   tightened ", DAY)
     assert done.handled_on == DAY and done.handled_note == "judge prompt tightened"
-    record = json.loads(store.read(key) or b"")
-    assert record["text"].startswith("The question is poor.")
-    assert record["handled_on"] == "2027-01-02"
+    # The reply is not rewritten, so a collection run under way cannot undo the mark.
+    assert store.read(key) == before
+    marker = json.loads(store.read(handled_key(key)) or b"")
+    assert marker == {"handled_on": "2027-01-02", "handled_note": "judge prompt tightened"}
     assert "dealt with on 2027-01-02: judge prompt tightened" in describe(
         read_filed(store)[0][0], {}
     )
@@ -114,7 +117,7 @@ def test_the_command_lists_new_replies_and_marks_one(
     monkeypatch.delenv("GITA_BUCKET", raising=False)
     store = LocalObjectStore(tmp_path)
     file_reply(store, "bbbbbbbb01")
-    file_reply(store, "cccccccc02", handled_on="2027-01-01", handled_note="answered")
+    mark_handled(store, file_reply(store, "cccccccc02")[9:17], "answered", DAY)
 
     def feedback(*words: str) -> int:
         return main(["feedback", *words, "--store-dir", str(tmp_path)])

@@ -63,6 +63,11 @@ def _collect_feedback(
         f"deliver: feedback: {summary.stored} stored, {summary.ignored} from others left "
         f"alone, {summary.failed} failed"
         + (f", {summary.left_for_later} left for tomorrow" if summary.left_for_later else "")
+        + (
+            f"; {summary.unconfirmed} acknowledgement(s) begun earlier may not have gone"
+            if summary.unconfirmed
+            else ""
+        )
     )
     return summary
 

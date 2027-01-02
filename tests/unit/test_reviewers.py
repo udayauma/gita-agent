@@ -364,13 +364,35 @@ class TestFeedback:
         assert collect(inbox, store, sent, day=NEXT_DAY).stored == 1
         assert len(sent) == 1 and len(saved(store)) == 1
 
-    def test_an_acknowledgement_that_fails_is_sent_on_the_next_run(self, tmp_path: Path) -> None:
+    def test_an_acknowledgement_that_fails_is_never_sent_a_second_time(
+        self, tmp_path: Path
+    ) -> None:
         store = LocalObjectStore(tmp_path)
         sent: list[dict[str, Any]] = []
         inbox = FakeInbox(incoming("9", OWNER))
         assert collect(inbox, store, sent, fail_notify=True).failed == 1
-        assert inbox.read == [] and '"acknowledged": false' in saved(store)[0]
-        assert collect(inbox, store, sent).stored == 1
+        assert inbox.read == [] and '"acknowledged": "sending"' in saved(store)[0]
+        # It may have gone, so the next run files the reply and does not send again.
+        later = collect(inbox, store, sent)
+        assert (later.stored, later.unconfirmed) == (1, 1)
+        assert sent == [] and inbox.read == ["9"]
+
+    def test_an_acknowledgement_sent_but_not_recorded_is_not_repeated(self, tmp_path: Path) -> None:
+        class FailsAfterTheClaim(LocalObjectStore):
+            writes = 0
+
+            def write(self, key: str, data: bytes) -> None:
+                type(self).writes += 1
+                if type(self).writes == 2:
+                    raise OSError("the store is not answering")
+                super().write(key, data)
+
+        store = FailsAfterTheClaim(tmp_path)
+        sent: list[dict[str, Any]] = []
+        inbox = FakeInbox(incoming("9", OWNER))
+        assert collect(inbox, store, sent).failed == 1
+        assert len(sent) == 1 and inbox.read == []
+        assert collect(inbox, store, sent).unconfirmed == 1
         assert len(sent) == 1 and inbox.read == ["9"]
 
     def test_an_unconfirmed_sender_is_said_so_in_the_acknowledgement(self, tmp_path: Path) -> None:

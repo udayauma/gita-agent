@@ -55,6 +55,8 @@ BUDGET_S = 90.0  # the whole pass
 # Gmail records its own checks of a message's sender in this header.
 TRUSTED_CHECKER = "mx.google.com"
 UNVERIFIED = " (sender not verified)"
+# An acknowledgement that has been begun and not yet confirmed as sent.
+SENDING = "sending"
 TOO_LARGE = "(This message was too large to read. It is still in the mailbox.)"
 
 # Words in a reply that say which part of the lesson it is about. Matched on whole
@@ -122,6 +124,8 @@ class FeedbackSummary(Record):
     failed: int = 0
     # Unread messages not reached this time because a bound was hit.
     left_for_later: int = 0
+    # Acknowledgements begun on an earlier run that may or may not have gone.
+    unconfirmed: int = 0
 
 
 def own_words(text: str) -> str:
@@ -207,14 +211,15 @@ def collect_feedback(
     ``people`` maps a lower-case address to the name to show. Each reply is stored
     and then marked as read, and each step is remembered, so a failure part-way is
     finished on a later run and nothing is done twice. A reviewer's reply is stored
-    and no mail is sent about it. The owner's own reply is also acknowledged to her,
-    once, between the two steps.
+    and no mail is sent about it. The owner's own reply is also acknowledged to her
+    between the two steps. The acknowledgement is claimed in the record before it is
+    sent, so it goes once or, if that send fails, not at all: never twice.
 
     Each record says who it is from by name and by person id (``person``), never by
     address.
     """
     started = clock()
-    stored = ignored = failed = 0
+    stored = ignored = failed = unconfirmed = 0
     waiting = inbox.unread()
     known = [m for m in waiting if m.sender.strip().lower() in people]
     ignored = len(waiting) - len(known)
@@ -252,8 +257,16 @@ def collect_feedback(
             else:
                 record = json.loads(existing)
             from_owner = sender == owner.strip().lower()
-            if from_owner and not record.get("acknowledged"):
+            if from_owner and record.get("acknowledged") == SENDING:
+                # An earlier run began the acknowledgement and did not confirm it. It
+                # may have gone, so it is not sent again: once, or not at all.
+                logger.warning("an acknowledgement was begun earlier and is not sent again")
+                unconfirmed += 1
+            elif from_owner and not record.get("acknowledged"):
                 subject, text = acknowledgement(record)
+                # Claimed before sending, so that no failure can send it twice.
+                record["acknowledged"] = SENDING
+                store.write(key, json.dumps(record, ensure_ascii=False).encode("utf-8"))
                 notify.send(subject=subject, text=text)
                 record["acknowledged"] = True
                 store.write(key, json.dumps(record, ensure_ascii=False).encode("utf-8"))
@@ -263,7 +276,11 @@ def collect_feedback(
             logger.warning("a reply could not be filed (%s)", type(error).__name__)
             failed += 1
     return FeedbackSummary(
-        stored=stored, ignored=ignored, failed=failed, left_for_later=len(known) - done
+        stored=stored,
+        ignored=ignored,
+        failed=failed,
+        left_for_later=len(known) - done,
+        unconfirmed=unconfirmed,
     )
 
 

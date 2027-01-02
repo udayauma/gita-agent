@@ -128,7 +128,7 @@ The same collection also runs **by itself every hour**, at half past
 (`gita deliver --collect`, started by a second schedule on the same job).
 That run fetches no data, composes nothing, calls no model and sends no
 lesson or summary. The owner's own reply is acknowledged: she is
-sent a short acknowledgement, once, saying which lesson and which part
+sent a short acknowledgement, once or (if that send fails) not at all, saying which lesson and which part
 of it the reply was filed against. The part is found by matching plain
 words in the reply, such as "question" or "verse"; no model reads it.
 
@@ -245,7 +245,7 @@ request cannot merge while they fail.
 | Kind | Where | Count on 2027-01-02 | What it protects |
 |---|---|---|---|
 | Fidelity tests | `tests/fidelity/` | 60 | The promises the owner holds: verses are copied byte for byte (M-5); his content comes only from stored clips (M-7); generated parts are labelled and validated (M-8); no transcript text is in the repository (M-13). Changing or loosening one needs the owner's decision. |
-| Unit tests | `tests/unit/` | 603 | Everything else: ingestion, the canon, grouping, composing, rendering, delivery, the welcome, reviewers and following up with them, evaluation reports and the command line. |
+| Unit tests | `tests/unit/` | 578 | Everything else: ingestion, the canon, grouping, composing, rendering, delivery, the welcome, reviewers and following up with them, evaluation reports and the command line. |
 
 Alongside them the same workflow runs `ruff` (style and common mistakes)
 and `mypy` in strict mode (types).

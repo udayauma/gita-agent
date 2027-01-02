@@ -17,6 +17,8 @@ from gita.models import LessonRecord, Record
 logger = logging.getLogger(__name__)
 
 LESSONS_PREFIX = "lessons/"
+# Kept apart from the replies, which the collector may be rewriting at the same moment.
+HANDLED_PREFIX = "handled/"
 
 
 class TriageError(ValueError):
@@ -44,6 +46,10 @@ class Filed(Record):
         return self.key.removeprefix(FEEDBACK_PREFIX).removesuffix(".json")[:8]
 
 
+def handled_key(key: str) -> str:
+    return HANDLED_PREFIX + key.removeprefix(FEEDBACK_PREFIX)
+
+
 def read_filed(store: ObjectStore) -> tuple[list[Filed], int]:
     """Every stored reply, oldest first, and how many could not be read."""
     filed: list[Filed] = []
@@ -52,7 +58,8 @@ def read_filed(store: ObjectStore) -> tuple[list[Filed], int]:
         try:
             record = json.loads(store.read(key) or b"")
             number = record.get("lesson_no")
-            handled = record.get("handled_on")
+            marker = json.loads(store.read(handled_key(key)) or b"{}")
+            handled = marker.get("handled_on")
             filed.append(
                 Filed(
                     key=key,
@@ -63,7 +70,7 @@ def read_filed(store: ObjectStore) -> tuple[list[Filed], int]:
                     rating=str(record.get("rating") or ""),
                     text=str(record.get("text") or ""),
                     handled_on=date.fromisoformat(handled) if handled else None,
-                    handled_note=str(record.get("handled_note") or ""),
+                    handled_note=str(marker.get("handled_note") or ""),
                 )
             )
         except Exception as error:
@@ -112,7 +119,11 @@ def describe(reply: Filed, lessons: dict[int, LessonRecord]) -> str:
 
 
 def mark_handled(store: ObjectStore, short: str, note: str, today: date) -> Filed:
-    """Record that a reply has been dealt with, and how. The reply itself is kept."""
+    """Record that a reply has been dealt with, and how.
+
+    The reply itself is not rewritten: the marker is its own object, so that a
+    collection run going on at the same moment cannot undo it.
+    """
     wanted = short.strip().lower()
     note = " ".join(note.split())
     if len(wanted) < 6:
@@ -128,8 +139,6 @@ def mark_handled(store: ObjectStore, short: str, note: str, today: date) -> File
             else f"more than one stored reply starts with {short!r}"
         )
     reply = matches[0]
-    record = json.loads(store.read(reply.key) or b"{}")
-    record["handled_on"] = today.isoformat()
-    record["handled_note"] = note[:500]
-    store.write(reply.key, json.dumps(record, ensure_ascii=False).encode("utf-8"))
+    marker = {"handled_on": today.isoformat(), "handled_note": note[:500]}
+    store.write(handled_key(reply.key), json.dumps(marker, ensure_ascii=False).encode("utf-8"))
     return reply.model_copy(update={"handled_on": today, "handled_note": note[:500]})
