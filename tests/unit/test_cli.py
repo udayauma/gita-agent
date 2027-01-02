@@ -1476,3 +1476,56 @@ def test_explain_says_when_there_is_no_lesson_or_the_date_is_not_one(
     assert explain(workspace, pack, "2026-12-30") == 2
     assert "explain: set --bucket, GITA_BUCKET or --store-dir" in capsys.readouterr().out
     assert not store.exists()
+
+
+def test_collect_files_replies_and_sends_no_lesson(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from gita.deliver.feedback import Incoming
+
+    workspace, pack, store = deliver_workspace
+    calls: list[int] = []
+    monkeypatch.setattr(
+        setup_cli.TalkSetup, "compose", lambda self, number, day: calls.append(number)
+    )
+    NoNewMail.waiting = [
+        Incoming(uid="1", sender="learner@example.com", subject="Re: Gita lesson 3", verified=True)
+    ]
+    capsys.readouterr()
+
+    # A dry run must not touch the mailbox: reading it marks messages as read.
+    assert deliver(workspace, pack, store, "--collect", "--dry-run") == 0
+    assert "a dry run does not read the mailbox" in capsys.readouterr().out
+    assert NoNewMail.marked == [] and SentMail.messages == []
+
+    # A Sunday, to show that the hourly run sends no weekly summary either.
+    assert deliver(workspace, pack, store, "--collect", "--date", "2027-01-03") == 0
+    assert "feedback: 1 stored, 0 from others left alone, 0 failed" in capsys.readouterr().out
+    assert NoNewMail.marked == ["1"] and calls == []
+    assert [(m["to"], m["subject"]) for m in SentMail.messages] == [
+        ("learner@example.com", "Received: your note on Gita lesson 3")
+    ]
+    assert not (store / "lessons").exists() and not (store / "summaries").exists()
+
+    # The next hour finds nothing new and sends nothing more.
+    assert deliver(workspace, pack, store, "--collect", "--date", "2027-01-03") == 0
+    assert len(SentMail.messages) == 1
+
+
+def test_collect_fails_plainly_when_the_mailbox_cannot_be_read(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+
+    def refuse(**kwargs: Any) -> Any:
+        raise RuntimeError("no mailbox")
+
+    monkeypatch.setattr(deliver_cli, "ImapInbox", refuse)
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, "--collect") == 1
+    assert "feedback was not collected (RuntimeError); it is tried again" in capsys.readouterr().out
+    assert SentMail.messages == []

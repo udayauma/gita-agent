@@ -4,12 +4,15 @@ A reviewer replies to the lesson email. Each morning the job reads unread mail i
 sending account, keeps what registered people wrote, files it in the private store
 against the lesson, and forwards it to the owner. Mail from anyone else is left alone.
 
-What a reply says is data. Nothing in it is acted on: it is stored and forwarded for a
-person to read.
+The owner's own reply is not forwarded to her. She is sent a short acknowledgement
+once, saying which lesson and which part of it her reply was filed against.
 
-Collection runs before the day's lesson and must never delay it, so everything here
-is bounded: how many messages are looked at, how large a message may be, and how long
-the whole pass may take.
+What a reply says is data. Nothing in it is acted on: it is stored, and forwarded or
+acknowledged, for a person to read.
+
+Collection runs before the day's lesson and again every hour, and must never delay the
+lesson, so everything here is bounded: how many messages are looked at, how large a
+message may be, and how long the whole pass may take.
 """
 
 import contextlib
@@ -52,6 +55,22 @@ BUDGET_S = 90.0  # the whole pass
 TRUSTED_CHECKER = "mx.google.com"
 UNVERIFIED = " (sender not verified)"
 TOO_LARGE = "(This message was too large to read. It is still in the mailbox.)"
+
+# Words in a reply that say which part of the lesson it is about. Matched on whole
+# words, so that the reply can be filed against that part. This reads nothing into
+# the reply beyond the part it names.
+PART_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("the question", ("question", "questions")),
+    ("the thought", ("thought",)),
+    ("the verse", ("verse", "verses", "sloka", "shloka", "slokam", "translation")),
+    ("his passage", ("passage", "shravanam", "transcript", "transcription", "summary")),
+    ("the opening line", ("opening",)),
+    ("the link", ("link", "video", "youtube")),
+    ("Mananam", ("mananam", "reflection")),
+    ("Nididhyasanam", ("nididhyasanam", "contemplation")),
+)
+# Named only when the reply names neither of its two parts.
+_WITHIN = {"Mananam": ("the question", "the thought")}
 
 _LESSON = re.compile(r"Gita lesson (\d+)", re.IGNORECASE)
 _QUOTE_START = re.compile(r"^On .{5,200} wrote:\s*$")
@@ -112,6 +131,37 @@ def lesson_number(subject: str) -> int | None:
     return int(found.group(1)) if found else None
 
 
+def parts_named(text: str) -> list[str]:
+    """The parts of the lesson a reply names, in the order of ``PART_WORDS``."""
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    found = [part for part, names in PART_WORDS if words.intersection(names)]
+    return [p for p in found if not any(inner in found for inner in _WITHIN.get(p, ()))]
+
+
+def acknowledgement(record: Mapping[str, Any]) -> tuple[str, str]:
+    """The subject and text that tell the owner her reply was stored."""
+    number = record.get("lesson_no")
+    about = f"Gita lesson {number}" if number else "a Gita lesson"
+    parts = [str(p) for p in record.get("parts") or []]
+    filed = f"lesson {number}" if number else "no particular lesson"
+    if parts:
+        filed += ", " + " and ".join(parts)
+    unverified = (
+        ""
+        if record.get("sender_verified", True)
+        else "\nThe mail server could not confirm that this message came from your "
+        "address. It is stored with that noted.\n"
+    )
+    text = (
+        f"Your reply was stored.\n\nFiled against: {filed}.\n{unverified}\n"
+        "Your words:\n\n"
+        f"{record.get('text') or '(The reply had no text of its own.)'}\n\n"
+        "Nothing changes by itself. Your reply is read at the next working session, "
+        "and any change it leads to is proposed for review first.\n"
+    )
+    return f"Received: your note on {about}", text
+
+
 def feedback_key(message_id: str, uid: str) -> str:
     """One key per message, the same on every day, so a reply is never filed twice."""
     name = hashlib.sha256((message_id.strip() or f"uid:{uid}").encode("utf-8")).hexdigest()[:20]
@@ -142,7 +192,8 @@ def collect_feedback(
     three steps, and each step is remembered, so a failure part-way is finished on a
     later run and nothing is done twice: the reply is stored; a reviewer's reply is
     forwarded to the owner and the record marked as forwarded; the message is marked
-    as read. The owner's own replies are stored and not sent back to her.
+    as read. The owner's own reply is stored and acknowledged to her once, in the
+    same three steps.
 
     Each record says who it is from by name and by person id (``person``), never by
     address.
@@ -175,7 +226,9 @@ def collect_feedback(
                     "lesson_no": lesson_number(message.subject),
                     "subject": message.subject[:200],
                     "text": words,
+                    "parts": parts_named(words),
                     "forwarded": False,
+                    "acknowledged": False,
                 }
                 try:
                     store.create(key, json.dumps(record, ensure_ascii=False).encode("utf-8"))
@@ -183,7 +236,13 @@ def collect_feedback(
                     record = json.loads(store.read(key) or b"{}")
             else:
                 record = json.loads(existing)
-            if sender != owner.strip().lower() and not record.get("forwarded"):
+            from_owner = sender == owner.strip().lower()
+            if from_owner and not record.get("acknowledged"):
+                subject, text = acknowledgement(record)
+                forward.send(subject=subject, text=text)
+                record["acknowledged"] = True
+                store.write(key, json.dumps(record, ensure_ascii=False).encode("utf-8"))
+            if not from_owner and not record.get("forwarded"):
                 number = record.get("lesson_no")
                 about = f"lesson {number}" if number else "a lesson"
                 forward.send(

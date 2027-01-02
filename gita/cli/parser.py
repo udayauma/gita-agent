@@ -11,6 +11,7 @@ from gita.cli import (
     deliver,
     evals,
     explain,
+    feedback,
     ingest,
     lesson,
     models,
@@ -42,6 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     lesson.add_parser(commands)
     deliver.add_parser(commands)
     recipients.add_parser(commands)
+    feedback.add_parser(commands)
     models.add_parser(commands)
     evals.add_parser(commands)
     sequence.add_parser(commands)

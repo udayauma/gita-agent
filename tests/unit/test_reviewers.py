@@ -22,6 +22,7 @@ from gita.deliver.feedback import (
     html_to_text,
     lesson_number,
     own_words,
+    parts_named,
     sender_is_verified,
 )
 from gita.deliver.mail import MailError
@@ -321,15 +322,79 @@ class TestFeedback:
         collect(inbox, store, sent)
         assert inbox.fetched == [] and sent[0]["text"] == TOO_LARGE
 
-    def test_the_learners_own_reply_is_stored_but_not_sent_back_to_her(
+    def test_the_learners_own_reply_is_stored_and_acknowledged_not_forwarded(
         self, tmp_path: Path
     ) -> None:
         store = LocalObjectStore(tmp_path)
         sent: list[dict[str, Any]] = []
         inbox = FakeInbox(incoming("9", OWNER, subject="Re: Welcome"))
         collect(inbox, store, sent)
-        assert sent == [] and inbox.read == ["9"]
+        assert inbox.read == ["9"]
         assert '"lesson_no": null' in saved(store)[0]
+        (note,) = sent
+        assert note["to"] == OWNER and note["subject"] == "Received: your note on a Gita lesson"
+        assert "Filed against: no particular lesson, the thought." in note["text"]
+        assert "The thought is right, but he says more." in note["text"]
+        assert "Nothing changes by itself." in note["text"]
+
+    def test_the_acknowledgement_names_the_lesson_and_the_part(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        sent: list[dict[str, Any]] = []
+        body = "The quality of the question under Mananam is poor."
+        inbox = FakeInbox(incoming("9", OWNER, subject="Re: Gita lesson 3"), bodies={"9": body})
+        collect(inbox, store, sent)
+        (note,) = sent
+        assert note["subject"] == "Received: your note on Gita lesson 3"
+        assert "Filed against: lesson 3, the question." in note["text"]
+        assert '"parts": ["the question"]' in saved(store)[0]
+        assert '"acknowledged": true' in saved(store)[0]
+
+    def test_an_acknowledgement_is_sent_once_even_when_marking_read_fails(
+        self, tmp_path: Path
+    ) -> None:
+        store = LocalObjectStore(tmp_path)
+        sent: list[dict[str, Any]] = []
+        inbox = FakeInbox(incoming("9", OWNER))
+        inbox.fail_marking = True
+        assert collect(inbox, store, sent).failed == 1
+        inbox.fail_marking = False
+        assert collect(inbox, store, sent, day=NEXT_DAY).stored == 1
+        assert len(sent) == 1 and len(saved(store)) == 1
+
+    def test_an_acknowledgement_that_fails_is_sent_on_the_next_run(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        sent: list[dict[str, Any]] = []
+        inbox = FakeInbox(incoming("9", OWNER))
+        assert collect(inbox, store, sent, fail_forward=True).failed == 1
+        assert inbox.read == [] and '"acknowledged": false' in saved(store)[0]
+        assert collect(inbox, store, sent).stored == 1
+        assert len(sent) == 1 and inbox.read == ["9"]
+
+    def test_an_unconfirmed_sender_is_said_so_in_the_acknowledgement(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        sent: list[dict[str, Any]] = []
+        collect(FakeInbox(incoming("9", OWNER, verified=False)), store, sent)
+        assert "could not confirm that this message came from your address" in sent[0]["text"]
+
+    def test_a_reviewers_reply_is_never_acknowledged_to_them(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        sent: list[dict[str, Any]] = []
+        collect(FakeInbox(incoming("1")), store, sent)
+        assert [m["subject"] for m in sent] == ["Feedback on lesson 2 from Akka"]
+
+    @pytest.mark.parametrize(
+        ("words", "parts"),
+        [
+            ("The question under Mananam is poor", ["the question"]),
+            ("Mananam felt thin today", ["Mananam"]),
+            ("The thought and the QUESTION.", ["the question", "the thought"]),
+            ("Wrong verse, and the link is dead", ["the verse", "the link"]),
+            ("I am questioning nothing", []),
+            ("Lovely.", []),
+        ],
+    )
+    def test_the_parts_a_reply_names(self, words: str, parts: list[str]) -> None:
+        assert parts_named(words) == parts
 
     def test_a_reply_that_cannot_be_stored_stays_unread_for_tomorrow(self, tmp_path: Path) -> None:
         class Full(LocalObjectStore):

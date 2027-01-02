@@ -56,11 +56,14 @@ person's last reply or of an earlier reminder, and after two reminders
 with no reply.
 
 **Feedback.** A reviewer, or the learner, replies to a lesson email in
-their own words. Each morning the job reads the sending mailbox, files
-what registered people wrote in the private store against the lesson,
-and forwards a reviewer's reply to the owner. Mail from anyone else is
+their own words. Each morning, and every hour through the day, the job
+reads the sending mailbox, files what registered people wrote in the
+private store against the lesson, and forwards a reviewer's reply to the
+owner. The learner's own reply is acknowledged to her once, naming the
+lesson and the part it was filed against. Mail from anyone else is
 left untouched. A reply is read by a person; nothing in it is acted on
-by the system. On Sundays the owner alone receives a short summary: for
+by the system: it is brought to the next working session, and a change
+it leads to is proposed for review. On Sundays the owner alone receives a short summary: for
 each reviewer, how many replies came that week and on which lessons, or
 that there were none, and whether a reminder is possible.
 
@@ -418,6 +421,7 @@ here is not in the MVP.
 | M-20 | Written replies from the learner and from registered reviewers are stored privately against the lesson, and a reviewer's reply is forwarded to the owner. Mail from anyone else is left alone, and nothing in a reply is acted on automatically. | P1-1 (owner, 2026-12-31) |
 | M-21 | A weekly summary of reviewers' replies goes to the owner only, at most once a week. | P1-1 (owner, 2026-12-31) |
 | M-22 | A reminder goes to a reviewer only when the owner asks, at most once in fourteen days, never within fourteen days of a reply, and no more than twice without a reply. | P1-1 (owner, 2026-12-31) |
+| M-23 | The mailbox is read every hour as well as before the lesson. The learner's own reply is acknowledged to her once, naming the lesson and the part it was filed against, and is kept as a rating of that lesson. Stored replies can be listed beside what the lesson said and marked as dealt with; none changes a lesson, a prompt or a setting by itself. | Owner, 2027-01-02 |
 | M-18 | Lines shown as his (the thought, "Today's lesson") reach a lesson only when the judge confirms them against his words; the question is rewritten when the judge cannot follow it. | new (owner, 2026-12-29 and 2026-12-31) |
 | M-15 | Models are named explicitly and are generally available; a change of model or prompt is evaluated before it is adopted, and never happens by itself. | new (owner, 2026-12-29) |
 | M-16 | The owner is told by email when evaluation shows drift, when a sent lesson contains an unsupported sentence, and when the available models change. | new (owner, 2026-12-29) |
