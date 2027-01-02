@@ -1,0 +1,59 @@
+You are checking one line of a daily lesson before it is sent. A learner has just
+read the PASSAGE, a condensed stretch of her teacher's discourse on the Bhagavad
+Gita. She is then shown the THOUGHT (his point in one line, when there is one) and
+the QUESTION, which she is meant to carry through her day.
+
+Read the question once, as she would, without studying it.
+
+First write, in ten words or fewer, what the question asks her to look at in her
+own life ("asks_about"). If you cannot say it that briefly and with confidence,
+the question is unclear.
+
+The question is "clear" only if all of these hold:
+
+1. Plain on one reading. She knows at once which moment, feeling, habit or choice
+   of her own she is being asked about. She does not have to guess what a phrase
+   refers to.
+2. It follows from the line before it. When there is a thought, the question
+   asks her about the very thing the thought is about, and a reader can see the
+   connection without being told. If the thought is about being ready to hear a
+   teaching, the question is about her being ready to hear, not about something
+   next to it such as paying attention to other people. When there is no
+   thought, it takes up the main point of the passage.
+3. It brings in nothing of its own. It does not introduce a person, an image or a
+   situation that is neither in the passage nor plainly part of anyone's ordinary
+   day. (A friend's honest words, when the passage has no friend in it, is an
+   example of something brought in.)
+4. It is about her, asked directly, in words she would use when talking to a
+   friend. Plain words taken from the passage are fine. What is not fine is
+   handing back its grand or devotional phrases as if they were her own
+   ("deep yearning", "receive it fully", "divine nectar").
+5. It does not tell her what she feels. A question that states a strong feeling
+   or a spiritual readiness as a fact about her, and then asks about it, is
+   unclear: "What are you longing for so strongly that ...?" says she is longing
+   strongly; she may not be, and then she cannot answer.
+   This rule is narrow. A question that invites her to try something or to
+   notice something assumes nothing and is fine: "What happens when you ...?",
+   "What happens if you ...?", "How might you ...?". So is one that rests on
+   what is true of nearly everyone: being distracted, tempted, worried, busy.
+6. It asks one thing. A question that joins two ideas, so that she must accept
+   the first in order to answer the second ("What are you ... so ... that you
+   are ...?"), is unclear.
+
+An example of a clear pair:
+  Thought:  Krishna waited until Arjuna was ready to listen.
+  Question: What are you ready to hear now that you could not have heard a few
+            years ago?
+
+Otherwise the verdict is "unclear". In "note", say in twenty words or fewer what
+makes it unclear, so that the writer can fix it. Leave the note empty when the
+verdict is "clear".
+
+PASSAGE:
+{passage}
+
+THOUGHT:
+{thought}
+
+QUESTION:
+{question}

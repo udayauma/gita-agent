@@ -960,6 +960,45 @@ She changed both.
   current documentation first** and listed what it could not confirm. The
   biggest unknown it found was the one the plan most depended on.
 
+## 2027-01-02 · A reply with nowhere to go, and a gate that needed its own evidence
+
+On the third morning the owner replied to the lesson email: the question
+was poor. The reply sat unread. The job read the mailbox once a day, and
+her own replies had no next step at all: a reviewer's reply was forwarded
+to her, and hers went nowhere. Feedback had been built for the reviewer
+and not for the person whose judgement the whole project rests on.
+
+What changed the same day:
+
+- **The mailbox is read every hour**, by a run that does nothing else.
+- **Her reply is acknowledged**, once, naming the lesson and the part it
+  was filed against, so she knows it landed.
+- **Replies are listed beside what the lesson said**, and each is marked
+  when it has been dealt with. A daily check reads new ones and proposes a
+  fix as a pull request.
+- **Nothing in an email changes the system by itself.** Mail can be forged
+  or misread. A reply is evidence for a change that is proposed and
+  reviewed, never an instruction.
+
+She also simplified two things while it was being built. Her sister's
+replies need not be forwarded to her, only stored. And a reviewer should
+not have to work out how to give feedback: the note at the foot of the
+lesson now offers four faces to pick from, then room for a few words.
+
+**The gate had passed the question she called poor.** It assumed a strong
+feeling in the reader, handed the passage's grand phrases back to her, and
+joined two ideas into one sentence. A first, stricter prompt caught it and
+also rejected seven of the fifteen questions she had rated good, because it
+read every "What happens when you ...?" as an assumption about her. Her
+ratings caught that before it shipped. The second version rejects the
+lesson 3 question on two runs out of two, and three of the fifteen good
+ones, against four for the old prompt.
+
+The lesson: **a judge is a model too, and needs its own labelled
+examples.** Without her thirty ratings the stricter prompt would have
+looked like an improvement and made the lessons worse. Every reply she
+sends is now one more example.
+
 ## Article outline (evolving)
 
 Working title: *What a year of the Gita taught me about agents* (or less
@@ -1015,6 +1054,11 @@ grand). Themes, each mapping to entries above:
 14. **Loosening the reins on purpose.** A dozen go-aheads in a day; the
     owner rewrites the rules; why the wording stays hers; the one refactor
     that made parallel agents possible; briefs and honest reports.
+
+15. **Feedback needs a destination.** A reply that sat unread; an hourly
+    run, an acknowledgement and a list; email as evidence and never as an
+    instruction; a stricter judge that her own ratings stopped from
+    shipping too strict.
 
 Open questions for the article: how much of the nuance is specific to a
 solo project with a single owner; what changed once Greptile and the triage
