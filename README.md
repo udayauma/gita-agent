@@ -26,7 +26,7 @@ Cloud Run Job. What is running:
   anything presented as his point and reads the question as a learner would.
 - A one-time welcome; reviewers who receive each lesson and reply with feedback by
   email; a weekly summary of that feedback for the owner.
-- An evaluation that scores lessons against his own words, and 638 tests on every
+- An evaluation that scores lessons against his own words, and 672 tests on every
   pull request.
 
 **Next: a conversation.** A conversational agent on Google's Agent Development Kit,

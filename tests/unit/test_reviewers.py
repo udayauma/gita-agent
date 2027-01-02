@@ -408,17 +408,6 @@ class TestFeedback:
         assert sent == []
 
     @pytest.mark.parametrize(
-        ("words", "parts"),
-        [
-            ("The question under Mananam is poor", ["the question"]),
-            ("Mananam felt thin today", ["Mananam"]),
-            ("The thought and the QUESTION.", ["the question", "the thought"]),
-            ("Wrong verse, and the link is dead", ["the verse", "the link"]),
-            ("I am questioning nothing", []),
-            ("Lovely.", []),
-        ],
-    )
-    @pytest.mark.parametrize(
         ("words", "rating"),
         [
             ("😞\nThe question made no sense.", "poor"),
@@ -445,6 +434,17 @@ class TestFeedback:
         for name, faces in RATING_FACES:
             assert f"{faces[0]} {name}" in note
 
+    @pytest.mark.parametrize(
+        ("words", "parts"),
+        [
+            ("The question under Mananam is poor", ["the question"]),
+            ("Mananam felt thin today", ["Mananam"]),
+            ("The thought and the QUESTION.", ["the question", "the thought"]),
+            ("Wrong verse, and the link is dead", ["the verse", "the link"]),
+            ("I am questioning nothing", []),
+            ("Lovely.", []),
+        ],
+    )
     def test_the_parts_a_reply_names(self, words: str, parts: list[str]) -> None:
         assert parts_named(words) == parts
 
