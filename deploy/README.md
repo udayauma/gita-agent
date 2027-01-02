@@ -110,6 +110,41 @@ gcloud run jobs add-iam-policy-binding gita-daily --project=$PROJECT --region=$R
 
 To pause the lessons: `gcloud scheduler jobs pause gita-daily-7am --location=$REGION`.
 
+### Reading replies every hour
+
+A second schedule starts the same job with `--collect`, which only reads the sending
+mailbox and files replies (M-23). It sends no lesson, composes nothing and calls no
+model. It runs at half past each hour so that it does not overlap the 07:00 lesson run,
+which reads the mailbox too.
+
+```
+gcloud scheduler jobs create http gita-feedback-hourly --project=$PROJECT --location=$REGION \
+  --schedule="30 * * * *" --time-zone="America/New_York" \
+  --uri="https://run.googleapis.com/v2/projects/$PROJECT/locations/$REGION/jobs/gita-daily:run" \
+  --http-method=POST --oauth-service-account-email=$SA \
+  --headers="Content-Type=application/json" \
+  --message-body='{"overrides":{"containerOverrides":[{"args":["--collect"]}]}}'
+```
+
+Starting a job with different arguments needs one more permission than starting it
+plainly. Grant it on this job only (a permission change: owner's yes first):
+
+```
+gcloud run jobs add-iam-policy-binding gita-daily --project=$PROJECT --region=$REGION \
+  --member=serviceAccount:$SA --role=roles/run.jobsExecutorWithOverrides
+```
+
+A run that cannot read the mailbox ends as failed and the next hour tries again; no
+email is sent about it. To stop it: `gcloud scheduler jobs pause gita-feedback-hourly
+--location=$REGION`.
+
+To read what has arrived, and to mark a reply as dealt with:
+
+```
+gita feedback list
+gita feedback done NAME --note "what was done"
+```
+
 ## Redeploying after a merge
 
 Run the deploy command from step 3 again, unchanged, from an up-to-date `main`. It
@@ -143,7 +178,8 @@ gita recipients remove someone@example.com
 
 From the next daily run a new reviewer receives the welcome and then the day's lesson.
 Their written replies to a lesson are collected from the sending mailbox each morning,
-stored under `feedback/` in the bucket, and forwarded to the learner's address.
+and stored under `feedback/` in the bucket. Nothing is sent to the owner about each
+one; read them with `gita feedback list`.
 
 On Sundays the job also emails the learner's address a short summary of who replied
 that week. Nothing needs to be run for it.

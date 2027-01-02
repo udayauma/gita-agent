@@ -1,5 +1,6 @@
-"""`gita deliver`: the daily run, the welcome, sending again, reviewers, feedback,
-the owner's weekly summary, and a reminder to a reviewer when she asks for one."""
+"""`gita deliver`: the daily run, the welcome, sending again, reviewers, feedback
+(with the daily run and by itself every hour), the owner's weekly summary, and a
+reminder to a reviewer when she asks for one."""
 
 import argparse
 import os
@@ -51,7 +52,7 @@ def _collect_feedback(
         inbox = open_inbox()
         try:
             summary = collect_feedback(
-                inbox=inbox, store=objects, people=people, owner=owner, forward=mailer, today=today
+                inbox=inbox, store=objects, people=people, owner=owner, notify=mailer, today=today
             )
         finally:
             inbox.close()
@@ -62,6 +63,11 @@ def _collect_feedback(
         f"deliver: feedback: {summary.stored} stored, {summary.ignored} from others left "
         f"alone, {summary.failed} failed"
         + (f", {summary.left_for_later} left for tomorrow" if summary.left_for_later else "")
+        + (
+            f"; {summary.unconfirmed} acknowledgement(s) begun earlier may not have gone"
+            if summary.unconfirmed
+            else ""
+        )
     )
     return summary
 
@@ -187,6 +193,8 @@ def _deliver(
         return _welcome(args, mailer, bucket, open_bucket)
     if args.remind is not None:
         return _remind(args, mailer, bucket, open_bucket, open_inbox)
+    if args.collect:
+        return _collect_only(args, mailer, bucket, open_bucket, open_inbox)
     # Until the configured date is known, a failure notice is dated by the machine's
     # clock. Everything from here on that can fail is inside the reporting below.
     today = date.today()
@@ -289,6 +297,34 @@ def _resend(number: int, today: date, setup: TalkSetup, mailer: Mailer, *, dry_r
         return 1
     print(f"deliver: lesson {number} sent again; nothing recorded, position unchanged")
     return 0
+
+
+def _collect_only(
+    args: argparse.Namespace,
+    mailer: Mailer,
+    bucket: str,
+    open_bucket: Callable[[str], ObjectStore],
+    open_inbox: Callable[[], Inbox],
+) -> int:
+    """Read the mailbox and file what has arrived. No lesson, no summary.
+
+    This is the hourly run. It fetches no data and composes nothing, so it is quick
+    and calls no model. With --dry-run it does nothing, because reading the mailbox
+    marks messages as read.
+    """
+    if args.dry_run:
+        print("deliver: a dry run does not read the mailbox; nothing collected")
+        return 0
+    try:
+        today = _today(os.environ.get("GITA_TIMEZONE", "America/New_York"), args.date)
+        objects: ObjectStore = (
+            LocalObjectStore(args.store_dir) if args.store_dir else open_bucket(bucket)
+        )
+    except Exception as error:
+        print(f"deliver: feedback was not collected ({type(error).__name__})")
+        return 1
+    collected = _collect_feedback(objects, mailer, today, open_inbox, then="it is tried again")
+    return 0 if collected is not None and not collected.failed else 1
 
 
 def _remind(
@@ -428,5 +464,10 @@ def add_parser(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") 
         help="send one reviewer (a registered name or address) a gentle reminder instead "
         "of a lesson; the mailbox is read first, and it is refused if they replied or "
         "were reminded in the last 14 days",
+    )
+    deliver.add_argument(
+        "--collect",
+        action="store_true",
+        help="only read the mailbox and file replies (the hourly run); no lesson is sent",
     )
     deliver.set_defaults(run=_deliver)

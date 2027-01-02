@@ -577,8 +577,8 @@ def test_a_registered_reviewer_gets_a_welcome_then_each_lesson_and_can_reply(
     assert len(list((store / "feedback").iterdir())) == 1
     subjects = [(m["to"], m["subject"]) for m in SentMail.messages[3:]]
     # The invented sequence has one lesson, so the second day sends no lesson: only
-    # her feedback is forwarded, and nothing more goes to the reviewer.
-    assert subjects == [("learner@example.com", "Feedback on lesson 1 from Akka")]
+    # her feedback is stored, and nothing is sent to anyone about it.
+    assert subjects == []
 
 
 SUMMARY = "Gita Sadhana: this week's feedback"
@@ -615,7 +615,6 @@ def test_on_a_sunday_the_owner_gets_one_summary_whether_or_not_a_lesson_goes(
     assert deliver(workspace, pack, store, "--date", "2027-01-03") == 0
     assert "weekly summary: sent" in capsys.readouterr().out
     assert [(m["to"], m["subject"]) for m in SentMail.messages[before:]] == [
-        ("learner@example.com", "Feedback on lesson 1 from Akka"),
         ("learner@example.com", SUMMARY),
     ]
     text = SentMail.messages[-1]["text"]
@@ -740,7 +739,6 @@ def test_the_sunday_summary_still_goes_when_the_lesson_cannot_be_prepared(
     assert "weekly summary: sent" in out
     assert [m["subject"] for m in SentMail.messages] == [
         "Gita lesson not sent on 2027-01-03",
-        "Feedback on lesson 1 from Akka",
         SUMMARY,
     ]
     # The reply waiting that morning was still filed, so the summary counts it.
@@ -843,7 +841,7 @@ def test_a_reply_that_arrived_since_the_morning_holds_the_reminder_back(
     out = capsys.readouterr().out
     assert "feedback: 1 stored" in out
     assert "no reminder sent to Akka: they replied on 2027-01-05" in out
-    assert [m["subject"] for m in SentMail.messages] == ["Feedback on lesson 1 from Akka"]
+    assert SentMail.messages == []
     assert NoNewMail.marked == ["1"] and not (store / "reminders").exists()
 
 
@@ -1476,3 +1474,56 @@ def test_explain_says_when_there_is_no_lesson_or_the_date_is_not_one(
     assert explain(workspace, pack, "2026-12-30") == 2
     assert "explain: set --bucket, GITA_BUCKET or --store-dir" in capsys.readouterr().out
     assert not store.exists()
+
+
+def test_collect_files_replies_and_sends_no_lesson(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from gita.deliver.feedback import Incoming
+
+    workspace, pack, store = deliver_workspace
+    calls: list[int] = []
+    monkeypatch.setattr(
+        setup_cli.TalkSetup, "compose", lambda self, number, day: calls.append(number)
+    )
+    NoNewMail.waiting = [
+        Incoming(uid="1", sender="learner@example.com", subject="Re: Gita lesson 3", verified=True)
+    ]
+    capsys.readouterr()
+
+    # A dry run must not touch the mailbox: reading it marks messages as read.
+    assert deliver(workspace, pack, store, "--collect", "--dry-run") == 0
+    assert "a dry run does not read the mailbox" in capsys.readouterr().out
+    assert NoNewMail.marked == [] and SentMail.messages == []
+
+    # A Sunday, to show that the hourly run sends no weekly summary either.
+    assert deliver(workspace, pack, store, "--collect", "--date", "2027-01-03") == 0
+    assert "feedback: 1 stored, 0 from others left alone, 0 failed" in capsys.readouterr().out
+    assert NoNewMail.marked == ["1"] and calls == []
+    assert [(m["to"], m["subject"]) for m in SentMail.messages] == [
+        ("learner@example.com", "Received: your note on Gita lesson 3")
+    ]
+    assert not (store / "lessons").exists() and not (store / "summaries").exists()
+
+    # The next hour finds nothing new and sends nothing more.
+    assert deliver(workspace, pack, store, "--collect", "--date", "2027-01-03") == 0
+    assert len(SentMail.messages) == 1
+
+
+def test_collect_fails_plainly_when_the_mailbox_cannot_be_read(
+    deliver_workspace: tuple[Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    workspace, pack, store = deliver_workspace
+
+    def refuse(**kwargs: Any) -> Any:
+        raise RuntimeError("no mailbox")
+
+    monkeypatch.setattr(deliver_cli, "ImapInbox", refuse)
+    capsys.readouterr()
+    assert deliver(workspace, pack, store, "--collect") == 1
+    assert "feedback was not collected (RuntimeError); it is tried again" in capsys.readouterr().out
+    assert SentMail.messages == []

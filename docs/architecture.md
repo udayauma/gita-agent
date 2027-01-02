@@ -118,11 +118,30 @@ steps:
 
 Before step 1 the job **collects feedback**: it reads unread mail in the
 sending account, stores replies from the learner and registered reviewers
-in the private bucket against the lesson, and forwards a reviewer's reply
-to the owner. Mail from anyone else is left as it was. If the mailbox
+in the private bucket against the lesson. A reviewer's reply is not sent
+on to the owner. Mail from anyone else is left as it was. If the mailbox
 cannot be read, the lesson goes ahead. Each stored reply says who it is
 from by name and by a short code made from the address, never by the
 address itself.
+
+The same collection also runs **by itself every hour**, at half past
+(`gita deliver --collect`, started by a second schedule on the same job).
+That run fetches no data, composes nothing, calls no model and sends no
+lesson or summary. The owner's own reply is acknowledged: she is
+sent a short acknowledgement, once or (if that send fails) not at all, saying which lesson and which part
+of it the reply was filed against. The part is found by matching plain
+words in the reply, such as "question" or "verse"; no model reads it.
+
+The note at the foot of a reviewer's lesson offers four faces to rate it
+by: poor, okay, good and really good, then room for their own words. A
+reply that carries exactly one of those faces is stored with that rating.
+
+`gita feedback list` shows the replies not yet dealt with, each beside
+the thought and the question that lesson carried, and `gita feedback
+done` records that one was dealt with and how. These are for whoever
+works on the service. Nothing in a reply changes a lesson, a prompt or a
+setting by itself (M-20): a change is proposed in a pull request that
+quotes the reply.
 
 On Sundays, after step 6 and whether or not a lesson went out (even when
 the lesson could not be prepared at all), the job
@@ -223,10 +242,10 @@ Deterministic, run on every pull request by GitHub Actions, and never call
 a model or the network: every model answer in them is scripted. A pull
 request cannot merge while they fail.
 
-| Kind | Where | Count on 2026-12-31 | What it protects |
+| Kind | Where | Count on 2027-01-02 | What it protects |
 |---|---|---|---|
 | Fidelity tests | `tests/fidelity/` | 60 | The promises the owner holds: verses are copied byte for byte (M-5); his content comes only from stored clips (M-7); generated parts are labelled and validated (M-8); no transcript text is in the repository (M-13). Changing or loosening one needs the owner's decision. |
-| Unit tests | `tests/unit/` | 581 | Everything else: ingestion, the canon, grouping, composing, rendering, delivery, the welcome, reviewers and following up with them, evaluation reports and the command line. |
+| Unit tests | `tests/unit/` | 612 | Everything else: ingestion, the canon, grouping, composing, rendering, delivery, the welcome, reviewers and following up with them, evaluation reports and the command line. |
 
 Alongside them the same workflow runs `ruff` (style and common mistakes)
 and `mypy` in strict mode (types).

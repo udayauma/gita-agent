@@ -13,6 +13,7 @@ from gita.deliver.feedback import (
     MAX_BYTES,
     MAX_CHARS,
     MAX_FILED,
+    RATING_FACES,
     TOO_LARGE,
     ImapInbox,
     Incoming,
@@ -22,6 +23,8 @@ from gita.deliver.feedback import (
     html_to_text,
     lesson_number,
     own_words,
+    parts_named,
+    rating_given,
     sender_is_verified,
 )
 from gita.deliver.mail import MailError
@@ -227,7 +230,7 @@ def collect(
     store: LocalObjectStore,
     sent: list[dict[str, Any]],
     day: date = DAY,
-    fail_forward: bool = False,
+    fail_notify: bool = False,
     clock: Any = None,
 ) -> Any:
     return collect_feedback(
@@ -235,7 +238,7 @@ def collect(
         store=store,
         people=PEOPLE,
         owner=OWNER,
-        forward=Box(sent, OWNER, fail=fail_forward),
+        notify=Box(sent, OWNER, fail=fail_notify),
         today=day,
         **({"clock": clock} if clock else {}),
     )
@@ -260,7 +263,9 @@ class TestFeedback:
         assert feedback_key("", "5") != feedback_key("", "6")
         assert feedback_key("<a@mail>", "5").startswith(FEEDBACK_PREFIX)
 
-    def test_a_reviewers_reply_is_stored_forwarded_and_marked_read(self, tmp_path: Path) -> None:
+    def test_a_reviewers_reply_is_stored_and_marked_read_and_nothing_is_sent(
+        self, tmp_path: Path
+    ) -> None:
         store = LocalObjectStore(tmp_path)
         sent: list[dict[str, Any]] = []
         inbox = FakeInbox(incoming("7", "Sister.Reviewer@example.com"))
@@ -268,13 +273,11 @@ class TestFeedback:
         assert (summary.stored, summary.ignored, summary.failed) == (1, 0, 0)
         [record] = saved(store)
         assert '"lesson_no": 2' in record and '"from": "Akka"' in record
-        assert '"forwarded": true' in record and '"received_on": "2026-12-31"' in record
+        assert '"received_on": "2026-12-31"' in record
         # The address and the quoted lesson are not stored.
         assert "example.com" not in record and "Where we are" not in record
-        assert [(m["to"], m["subject"]) for m in sent] == [
-            (OWNER, "Feedback on lesson 2 from Akka")
-        ]
-        assert inbox.read == ["7"]
+        # Nothing is sent to the owner or to the reviewer (owner, 2027-01-02).
+        assert sent == [] and inbox.read == ["7"]
 
     def test_mail_from_anyone_else_is_never_opened_or_changed(self, tmp_path: Path) -> None:
         store = LocalObjectStore(tmp_path)
@@ -311,7 +314,7 @@ class TestFeedback:
         store = LocalObjectStore(tmp_path)
         sent: list[dict[str, Any]] = []
         collect(FakeInbox(incoming("7", verified=False)), store, sent)
-        assert sent[0]["subject"] == "Feedback on lesson 2 from Akka (sender not verified)"
+        assert '"from": "Akka (sender not verified)"' in saved(store)[0]
         assert '"sender_verified": false' in saved(store)[0]
 
     def test_a_very_large_message_is_filed_without_being_downloaded(self, tmp_path: Path) -> None:
@@ -319,17 +322,131 @@ class TestFeedback:
         sent: list[dict[str, Any]] = []
         inbox = FakeInbox(incoming("7", size=MAX_BYTES + 1))
         collect(inbox, store, sent)
-        assert inbox.fetched == [] and sent[0]["text"] == TOO_LARGE
+        assert inbox.fetched == [] and sent == []
+        assert TOO_LARGE in saved(store)[0]
 
-    def test_the_learners_own_reply_is_stored_but_not_sent_back_to_her(
+    def test_the_learners_own_reply_is_stored_and_acknowledged_not_forwarded(
         self, tmp_path: Path
     ) -> None:
         store = LocalObjectStore(tmp_path)
         sent: list[dict[str, Any]] = []
         inbox = FakeInbox(incoming("9", OWNER, subject="Re: Welcome"))
         collect(inbox, store, sent)
-        assert sent == [] and inbox.read == ["9"]
+        assert inbox.read == ["9"]
         assert '"lesson_no": null' in saved(store)[0]
+        (note,) = sent
+        assert note["to"] == OWNER and note["subject"] == "Received: your note on a Gita lesson"
+        assert "Filed against: no particular lesson, the thought." in note["text"]
+        assert "The thought is right, but he says more." in note["text"]
+        assert "Nothing changes by itself." in note["text"]
+
+    def test_the_acknowledgement_names_the_lesson_and_the_part(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        sent: list[dict[str, Any]] = []
+        body = "The quality of the question under Mananam is poor."
+        inbox = FakeInbox(incoming("9", OWNER, subject="Re: Gita lesson 3"), bodies={"9": body})
+        collect(inbox, store, sent)
+        (note,) = sent
+        assert note["subject"] == "Received: your note on Gita lesson 3"
+        assert "Filed against: lesson 3, the question." in note["text"]
+        assert '"parts": ["the question"]' in saved(store)[0]
+        assert '"acknowledged": true' in saved(store)[0]
+
+    def test_an_acknowledgement_is_sent_once_even_when_marking_read_fails(
+        self, tmp_path: Path
+    ) -> None:
+        store = LocalObjectStore(tmp_path)
+        sent: list[dict[str, Any]] = []
+        inbox = FakeInbox(incoming("9", OWNER))
+        inbox.fail_marking = True
+        assert collect(inbox, store, sent).failed == 1
+        inbox.fail_marking = False
+        assert collect(inbox, store, sent, day=NEXT_DAY).stored == 1
+        assert len(sent) == 1 and len(saved(store)) == 1
+
+    def test_an_acknowledgement_that_fails_is_never_sent_a_second_time(
+        self, tmp_path: Path
+    ) -> None:
+        store = LocalObjectStore(tmp_path)
+        sent: list[dict[str, Any]] = []
+        inbox = FakeInbox(incoming("9", OWNER))
+        assert collect(inbox, store, sent, fail_notify=True).failed == 1
+        assert inbox.read == [] and '"acknowledged": "sending"' in saved(store)[0]
+        # It may have gone, so the next run files the reply and does not send again.
+        later = collect(inbox, store, sent)
+        assert (later.stored, later.unconfirmed) == (1, 1)
+        assert sent == [] and inbox.read == ["9"]
+
+    def test_an_acknowledgement_sent_but_not_recorded_is_not_repeated(self, tmp_path: Path) -> None:
+        class FailsAfterTheClaim(LocalObjectStore):
+            writes = 0
+
+            def write(self, key: str, data: bytes) -> None:
+                type(self).writes += 1
+                if type(self).writes == 2:
+                    raise OSError("the store is not answering")
+                super().write(key, data)
+
+        store = FailsAfterTheClaim(tmp_path)
+        sent: list[dict[str, Any]] = []
+        inbox = FakeInbox(incoming("9", OWNER))
+        assert collect(inbox, store, sent).failed == 1
+        assert len(sent) == 1 and inbox.read == []
+        assert collect(inbox, store, sent).unconfirmed == 1
+        assert len(sent) == 1 and inbox.read == ["9"]
+
+    def test_an_unconfirmed_sender_is_said_so_in_the_acknowledgement(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        sent: list[dict[str, Any]] = []
+        collect(FakeInbox(incoming("9", OWNER, verified=False)), store, sent)
+        assert "could not confirm that this message came from your address" in sent[0]["text"]
+
+    def test_a_reviewers_reply_is_never_acknowledged_to_them(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        sent: list[dict[str, Any]] = []
+        collect(FakeInbox(incoming("1")), store, sent)
+        assert sent == []
+
+    @pytest.mark.parametrize(
+        ("words", "rating"),
+        [
+            ("😞\nThe question made no sense.", "poor"),
+            ("😐", "okay"),
+            ("Lovely 🙂", "good"),
+            ("😀 really good", "really good"),
+            ("😃😃", "really good"),
+            ("No face at all, just good words.", None),
+            ("😞 poor     😐 okay     🙂 good     😀 really good", None),
+        ],
+    )
+    def test_a_reply_is_rated_by_its_one_face(self, words: str, rating: str | None) -> None:
+        assert rating_given(words) == rating
+
+    def test_the_rating_is_stored_with_the_reply(self, tmp_path: Path) -> None:
+        store = LocalObjectStore(tmp_path)
+        collect(FakeInbox(incoming("1"), bodies={"1": "🙂\nClear today."}), store, [])
+        assert '"rating": "good"' in saved(store)[0]
+        collect(FakeInbox(incoming("2")), store, [])
+        assert sum('"rating": null' in r for r in saved(store)) == 1
+
+    def test_the_note_sent_to_reviewers_offers_every_face_that_is_counted(self) -> None:
+        note = Path("packs/chaganti-gita-telugu/reviewer_note.txt").read_text(encoding="utf-8")
+        for name, faces in RATING_FACES:
+            assert f"{faces[0]} {name}" in note
+
+    @pytest.mark.parametrize(
+        ("words", "parts"),
+        [
+            ("The question under Mananam is poor", ["the question"]),
+            ("Mananam felt thin today", ["Mananam"]),
+            ("The thought and the QUESTION.", ["the question", "the thought"]),
+            ("Wrong verse, and the link is dead", ["the verse", "the link"]),
+            ("I am questioning nothing", []),
+            ("Lovely.", []),
+        ],
+    )
+    def test_the_parts_a_reply_names(self, words: str, parts: list[str]) -> None:
+        assert parts_named(words) == parts
 
     def test_a_reply_that_cannot_be_stored_stays_unread_for_tomorrow(self, tmp_path: Path) -> None:
         class Full(LocalObjectStore):
@@ -342,22 +459,7 @@ class TestFeedback:
         assert (summary.stored, summary.failed) == (0, 2)
         assert inbox.read == [] and sent == []
 
-    def test_a_forward_that_fails_is_sent_on_the_next_run_and_only_once(
-        self, tmp_path: Path
-    ) -> None:
-        store = LocalObjectStore(tmp_path)
-        sent: list[dict[str, Any]] = []
-        inbox = FakeInbox(incoming("3"))
-        first = collect(inbox, store, sent, fail_forward=True)
-        assert (first.failed, inbox.read, sent) == (1, [], [])
-        assert '"forwarded": false' in saved(store)[0]
-        # The same day or a later one: the stored reply is forwarded now, once.
-        collect(inbox, store, sent, day=NEXT_DAY)
-        collect(inbox, store, sent, day=NEXT_DAY)
-        assert len(sent) == 1 and inbox.read == ["3"] and len(saved(store)) == 1
-        assert '"received_on": "2026-12-31"' in saved(store)[0]
-
-    def test_a_reply_that_could_not_be_marked_read_is_not_forwarded_again(
+    def test_a_reply_that_could_not_be_marked_read_is_stored_only_once(
         self, tmp_path: Path
     ) -> None:
         store = LocalObjectStore(tmp_path)
@@ -367,7 +469,8 @@ class TestFeedback:
         assert collect(inbox, store, sent).failed == 1
         inbox.fail_marking = False
         collect(inbox, store, sent, day=NEXT_DAY)
-        assert len(sent) == 1 and len(saved(store)) == 1 and inbox.read == ["3"]
+        assert sent == [] and len(saved(store)) == 1 and inbox.read == ["3"]
+        assert '"received_on": "2026-12-31"' in saved(store)[0]
 
 
 class TestReadingAReply:
